@@ -16,6 +16,10 @@ const beacon=shader(`
 void surface(){
   vec3 col=mix(vec3(1.,.84,.52),cyan,styleMix)+.2*beat;
   if(weather.x>.5)col=mix(col,vec3(.98,.12,.55),step(0.,sin(world.z*.15))*.75);
+  if(show>.001){
+    vec3 disco=mix(cyan,vec3(1.,.15,.62),step(0.,sin(world.z*.2+time*6.)));
+    col=mix(col,disco*(.75+.95*showPulse.z),show);
+  }
   gl_FragColor=vec4(fogged(col),1.);
 }`)
 const facade=shader(`

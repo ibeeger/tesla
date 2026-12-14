@@ -58,7 +58,7 @@ test('only the help button is visible on the road, at either camera and any size
     help.onclick()
     assert.ok(hud.open&&help.hidden)
     const guide=draw()
-    for(const label of ['驾驶指南','键盘','鼠标 / 触屏','空格','加速','急刹','继续驾驶',cockpit?'返回跟车视角':'进入驾驶室']){
+    for(const label of ['驾驶指南','键盘','鼠标 / 触屏','空格','加速','急刹','继续驾驶',cockpit?'切换到电影运镜':'进入驾驶室']){
       assert.ok(guide.includes(label),label)
     }
     for(const key of ['W','A','S','D','空格']){
@@ -91,7 +91,7 @@ test('the help panel exposes the shortcuts and closes on cancel',()=>{
     assert.ok(!hud.open)
     help.onclick()
   }
-  assert.deepEqual(actions,['camera','style','cruise','music','next','boost','paint','instruments','sound','screen','reset'])
+  assert.deepEqual(actions,['camera','style','cruise','music','next','boost','paint','lightshow','rainbow','instruments','sound','screen','reset'])
   dialog.oncancel({preventDefault(){}})
   assert.ok(!hud.open)
   document.fullscreenEnabled=false
@@ -106,6 +106,10 @@ test('the help panel exposes the shortcuts and closes on cancel',()=>{
   help.onclick()
   const instruments=draw()
   assert.ok(instruments.includes(72)&&instruments.includes('?'))
+  d.combo=3;d.comboTimer=4.2
+  assert.ok(draw().includes('COMBO  ×3'))
+  d.combo=0;d.comboTimer=0
+  assert.ok(!draw().includes('COMBO  ×3'))
 })
 
 test('pointer dragging, keyboard input and interruption do not leave controls held',()=>{
@@ -150,8 +154,8 @@ test('pointer dragging, keyboard input and interruption do not leave controls he
   key('Slash')
   key('ArrowUp','keydown',true)
   assert.equal(keys.size,0)
-  for(const k of ['KeyV','KeyC','KeyM','KeyI','KeyF','KeyR','KeyP','KeyB','KeyN','KeyT','KeyL'])key(k)
-  assert.deepEqual(actions,['help','help','style','camera','sound','instruments','screen','reset','cruise','music','next','boost','paint'])
+  for(const k of ['KeyV','KeyC','KeyM','KeyI','KeyF','KeyR','KeyP','KeyB','KeyN','KeyT','KeyL','KeyK','KeyG'])key(k)
+  assert.deepEqual(actions,['help','help','style','camera','sound','instruments','screen','reset','cruise','music','next','boost','paint','lightshow','rainbow'])
   key('KeyD')
   window.dispatchEvent(new Event('blur'))
   assert.equal(keys.size,0)

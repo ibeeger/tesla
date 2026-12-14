@@ -114,3 +114,36 @@ test('all six sections and the alternate tunnel stream into a bounded WebGL scen
     assert.equal(d.distance,0)
   }
 })
+
+test('near-miss close passes build combo, surge energy, unlock badge and break on wall scrape',()=>{
+  const d={...newDrive(),x:-0.6,speed:35,battery:60}
+  const cars=[{kind:'sedan',x:2.05,s:4,speed:16,pace:16,span:600,half:2.4}]
+  for(let k=1;k<=5;k++){
+    cars[0].s=d.s+2
+    run(d,cars,.2,throttle)
+    assert.equal(d.combo,k)
+    assert.ok(d.surge>0&&d.comboTimer>0)
+  }
+  assert.ok(d.battery>60)
+  assert.ok(d.badges.includes('风驰电掣'))
+  d.x=3.87
+  run(d,[],.05)
+  assert.equal(d.combo,0)
+})
+
+test('drafting reduces energy draw and light show smoothly parks until throttle resumes',()=>{
+  const lead=[{kind:'sedan',x:2.05,s:16,speed:26,pace:26,span:600,half:2.4}]
+  const d={...newDrive(),speed:26,battery:80}
+  const free={...newDrive(),speed:26,battery:80}
+  run(d,lead,1.5,throttle)
+  run(free,[],1.5,throttle)
+  assert.ok(d.drafting>.3)
+  assert.ok(d.battery>free.battery)
+  d.lightShow=true
+  run(d,[],4)
+  assert.equal(d.speed,0)
+  assert.ok(d.showTime>3.5)
+  run(d,[],.2,throttle)
+  assert.equal(d.lightShow,false)
+  assert.ok(d.speed>0)
+})

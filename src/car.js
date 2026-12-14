@@ -28,7 +28,9 @@ void surface(){
   float white=smoothstep(.23,.56,detail.g);
   vec3 lit=detail*vec3(.95,.943,.946);
   lit+=white*((reflected-.42)*(.17+.26*rim)+vec3(.21,.135,.053)*light);
-  lit+=lamp*(vec3(.166,.004,.0)+brake*vec3(.57,.168,.074));
+  float sidePulse=localPos.x<0.?showPulse.x:showPulse.y;
+  float tailBoost=max(brake,show*sidePulse*1.45);
+  lit+=lamp*(vec3(.166,.004,.0)+tailBoost*vec3(.57,.168,.074));
   pearl=mix(pearl,lit,trunk*max(edges,lamp));
   pearl*=mix(bodyPaint,vec3(1.),max(lamp,1.-white)*trunk);
   pearl*=1.-weather.x*.42*(1.-lamp);
@@ -39,8 +41,21 @@ void surface(){
   digital+=vec3(.22,.95,1.)*(rim+.46*grid(localPos.y*8.)+.28*grid(localPos.x*9.));
   digital+=vec3(.78,.054,.384)*max(0.,n.x);
   digital=mix(digital,lit,trunk*edges*(1.-white));
-  digital+=trunk*lamp*vec3(.91,.051,.34);
-  gl_FragColor=vec4(mix(pearl,digital,styleMix),1.);
+  digital+=trunk*lamp*vec3(.91,.051,.34)*(1.+show*sidePulse);
+  vec3 finalCol=mix(pearl,digital,styleMix);
+  if(surge>.001){
+    float wave=exp(-abs(localPos.z-(1.-surge)*5.2+2.4)*2.8);
+    finalCol+=mix(cyan,vec3(1.,.85,.35),wave)*surge*(rim*1.15+wave*.85);
+  }
+  if(rainbow>.001){
+    vec3 prism=.5+.5*cos(6.28318*(facing*.9+time*.45+vec3(0.,.33,.67)));
+    finalCol+=prism*rim*rainbow*.42;
+  }
+  if(show>.001){
+    vec3 showRim=mix(cyan,vec3(1.,.18,.52),step(.5,fract(time*1.6)));
+    finalCol+=showRim*rim*show*(.25+.75*showPulse.z);
+  }
+  gl_FragColor=vec4(finalCol,1.);
 }`,{layer:'vehicle'})
 const glass=shader(`
 void surface(){
@@ -93,7 +108,11 @@ void surface(){
 const glare=shader(`
 void surface(){
   float a=length((coord-.5)*2.);
-  gl_FragColor=vec4(1.,.015,.008,(.124+.58*brake)*pow(max(0.,1.-a),2.));
+  float rightSide=step(0.,dot(world.xz-carCenter.xz,vec2(-carForward.z,carForward.x)));
+  float pulse=mix(showPulse.x,showPulse.y,rightSide);
+  float level=max(.124+.58*brake,show*(.16+1.15*pulse));
+  vec3 col=mix(vec3(1.,.015,.008),mix(vec3(1.,.08,.45),cyan,rightSide*step(.5,showPulse.z)),show*.45);
+  gl_FragColor=vec4(col,level*pow(max(0.,1.-a),2.));
 }`,{transparent:true,depthWrite:false,blending:T.AdditiveBlending})
 
 // Each profile specifies height, half width, front and rear extents and corner exponent.

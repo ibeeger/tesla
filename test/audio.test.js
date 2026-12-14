@@ -55,4 +55,16 @@ test('music runs independently of the motor, switches arrangement and keeps the 
   ctx.currentTime+=5
   assert.equal(update(d),0)
   assert.equal(events.length,total)
+  // Near Miss combo chime, thunder rumble, Rainbow Road and Light Show layers schedule cleanly.
+  d.thunder=1
+  update(d)
+  assert.ok(events.length>total)
+  const afterThunder=events.length
+  d.music=true
+  d.combo=3
+  d.rainbowMix=1
+  d.lightShow=true
+  ctx.currentTime+=1
+  update(d)
+  assert.ok(events.length>afterThunder+4)
 })

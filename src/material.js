@@ -3,13 +3,15 @@ export const uniforms={
   carCenter:{value:new T.Vector3()},carForward:{value:new T.Vector3(0,0,-1)},
   sourceStyle:{value:0},weather:{value:new T.Vector4()},beat:{value:0},bodyPaint:{value:new T.Vector3(1,1,1)},
   streaks:{value:0},lightning:{value:0},
+  surge:{value:0},rainbow:{value:0},show:{value:0},showPulse:{value:new T.Vector3()},stagePos:{value:0},
   coastMap:{value:null},asphaltMap:{value:null},rockMap:{value:null},
   treesMap:{value:null},rearMap:{value:null},interiorMap:{value:null},reflections:{value:null},
   sun:{value:new T.Vector3(-.359,.099,-.928).normalize()},mode:{value:0},time:{value:0},brake:{value:0}}
 export const shared=`
 uniform float mode,time,brake,sourceStyle;
 uniform vec4 weather;
-uniform float beat,streaks,lightning;
+uniform float beat,streaks,lightning,surge,rainbow,show,stagePos;
+uniform vec3 showPulse;
 uniform vec3 bodyPaint;
 uniform vec3 carCenter,carForward;
 float styleMix;
@@ -207,6 +209,64 @@ vec3 pacific(vec3 r,float delta){
   sky+=vec3(1.,.66,.27)*(.065*exp(-glow*6.)+.38*exp(-glow*63.));
   return sky;
 }
+vec3 skyWonders(vec3 r,float angle){
+  vec3 add=vec3(0.);
+  if(r.y>.06){
+    // Periodic shooting stars streaking across clear/night/digital skies.
+    float clearSky=(1.-weather.y*.9);
+    for(int m=0;m<2;m++){
+      float id=float(m);
+      float period=7.5+id*4.3;
+      float slot=floor((time+id*3.1)/period);
+      float life=fract((time+id*3.1)/period);
+      if(life<.26){
+        float p=life/.26;
+        float startA=(hash(vec2(slot,id+1.7))-.5)*1.5;
+        float startY=.22+hash(vec2(slot+3.1,id))*.32;
+        vec2 head=vec2(startA+p*.42*(id>.5?-1.:1.),startY-p*.19);
+        vec2 dir=normalize(vec2(.42*(id>.5?-1.:1.),-.19));
+        vec2 rel=vec2(angle,r.y)-head;
+        float along=dot(rel,-dir);
+        float perp=abs(dot(rel,vec2(-dir.y,dir.x)));
+        float tail=smoothstep(0.,.012,along)*(1.-smoothstep(.012,.14,along));
+        float core=exp(-perp*620.)*tail*sin(p*3.14159);
+        add+=vec3(1.,.95,.85)*core*1.65*clearSky*(.55+.45*max(weather.x,styleMix));
+      }
+    }
+    // Shimmering aurora curtains on the sea bridge, night sections, or digital sky.
+    float bridge=smoothstep(8900.,9300.,stagePos)*(1.-smoothstep(11800.,12200.,stagePos));
+    float auroraAmt=max(bridge*.72,max(weather.x*.75,styleMix*.65))*(1.-weather.y*.85);
+    if(auroraAmt>.01){
+      float wave=sin(angle*3.2+time*.28)*.08+sin(angle*6.8-time*.41)*.04;
+      float band=exp(-abs(r.y-.27-wave)*14.);
+      float rays=.55+.45*sin(angle*34.+noise(vec2(angle*7.,time*.35))*6.);
+      vec3 aCol=mix(vec3(.08,.95,.68),vec3(.58,.24,1.),smoothstep(.16,.44,r.y-wave));
+      add+=aCol*band*rays*auroraAmt*(.32+.14*beat);
+    }
+    // Celebratory distant ocean fireworks over the sea bridge.
+    if(bridge>.05){
+      for(int f=0;f<2;f++){
+        float fi=float(f);
+        float cycle=4.4+fi*1.9;
+        float slot=floor((time+fi*2.2)/cycle);
+        float age=fract((time+fi*2.2)/cycle);
+        if(age<.55){
+          float p=age/.55;
+          vec2 center=vec2((hash(vec2(slot,fi+9.2))-.5)*1.25,.14+hash(vec2(slot+4.,fi))*.16);
+          vec2 delta=vec2(angle,r.y)-center;
+          float dist=length(delta);
+          float rad=p*.078;
+          float sparks=pow(.5+.5*cos(atan(delta.y,delta.x)*18.+fi*2.),6.);
+          float ring=exp(-abs(dist-rad)*160.)*(.35+.65*sparks);
+          float flash=exp(-dist*70.)*(1.-p)*(1.-p);
+          vec3 fCol=mix(vec3(1.,.78,.28),mix(cyan,vec3(1.,.24,.66),fi),hash(vec2(slot,fi+2.)));
+          add+=fCol*(ring*(1.-p)+flash*.8)*bridge*1.35;
+        }
+      }
+    }
+  }
+  return add;
+}
 void surface(){
   vec3 r=normalize(world-cameraPosition);
   float angle=atan(r.x,-r.z);
@@ -220,11 +280,14 @@ void surface(){
     float bolt=angle-.19+.14*r.y+.041*(noise(vec2(41.*r.y,10.))-.5)+.013*(noise(vec2(135.*r.y,4.))-.5);
     c+=vec3(.68,.77,1.)*lightning*(.16+.22*exp(-abs(bolt)*16.)+line(bolt,.002)*step(.04,r.y));
   }
+  vec3 wonders=skyWonders(r,angle);
+  c+=wonders;
   if(styleMix==0.){gl_FragColor=vec4(c,1.);return;}
   float sd=distance(r,sunDirection());
   vec3 digi=mix(vec3(.56,.14,.53),vec3(.021,.041,.13),smoothstep(-.04,.3,r.y));
   digi+=vec3(.21,.046,.14)*exp(-sd*4.);
   digi+=step(.998,hash(floor(vec2(angle,r.y)*530.)))*smoothstep(.1,.42,r.y)*.68;
+  digi+=wonders;
   if(r.y<0.){
     vec2 sea=cameraPosition.xz-r.xz*(cameraPosition.y+25.)/min(-.0001,r.y);
     vec2 w=sea*vec2(.56,5.);
@@ -307,7 +370,10 @@ void surface(){
   float beamWidth=abs(dot(rel,vec2(-carForward.z,carForward.x)));
   float beams=smoothstep(1.7,4.,advanceCar)*(1.-smoothstep(6.,36.,advanceCar))*
     (1.-smoothstep(1.3,3.2+advanceCar*.14,beamWidth));
-  color+=vec3(.86,.9,1.)*beams*(.12+.28*aggregate)*max(night,weather.z);
+  float headGlow=max(max(night,weather.z),show*showPulse.z*1.35);
+  vec3 beamColor=mix(vec3(.86,.9,1.),vec3(.35,.95,1.),show*.55);
+  color+=beamColor*beams*(.12+.28*aggregate)*headGlow;
+  dark+=beamColor*beams*.38*show*showPulse.z;
   float lamp=pow(.5+.5*cos(p.y*.785398),3.);
   color+=tunnel*vec3(.15,.108,.064)*(.35+lamp);
   color+=weather.z*vec3(.19,.26,.33)*(sheen+.26*grain.r);
@@ -322,5 +388,15 @@ void surface(){
     color+=charge;
     dark+=charge;
   }
-  gl_FragColor=vec4(fogged(mix(color,dark,styleMix)),1.);
+  vec3 roadCol=mix(color,dark,styleMix);
+  if(rainbow>.001){
+    float laneMask=1.-smoothstep(4.2,5.0,abs(p.x+2.05)-2.05);
+    float band=p.x*.52+p.y*.06-time*2.6;
+    vec3 spectrum=.52+.48*cos(6.28318*(band*.22+vec3(0.,.33,.67)));
+    float shimmer=smoothstep(.88,.99,hash(floor(vec2(p.x*5.,p.y*1.5-time*6.))));
+    float railGlow=exp(-abs(abs(p.x+2.05)-6.15)*3.5);
+    vec3 rb=spectrum*(.58+.35*sheen+.25*beat)+vec3(1.,.96,.9)*shimmer*.45+spectrum*railGlow*.55;
+    roadCol=mix(roadCol,rb,rainbow*laneMask*.84);
+  }
+  gl_FragColor=vec4(fogged(roadCol),1.);
 }`,{layer:'road'})

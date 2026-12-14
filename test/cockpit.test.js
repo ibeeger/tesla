@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from '../vendor/three.module.js'
 import {newDrive} from '../src/drive.js'
 import {setView,makeCockpit} from '../src/cockpit.js'
+import {uniforms} from '../src/material.js'
 
 test('view switches from chase to the left seat and back without changing the drive',()=>{
   const camera=new T.PerspectiveCamera(50,1.75,.045,1050)
@@ -83,4 +84,25 @@ test('the wheel stays clear of the live display at both steering limits',()=>{
     cockpit.resize(w,h)
     for(const steer of [-1,1])cockpit.render(renderer,{...newDrive(),steer,speed:23})
   }
+})
+
+test('cinema cam cycles shots and light show orbits cleanly around the car',()=>{
+  const camera=new T.PerspectiveCamera(50,1.75,.045,1050)
+  const position=new T.Vector3(2,0,-100)
+  const d={...newDrive(),cinema:true,speed:28}
+  uniforms.time.value=1
+  setView(camera,d,position,0,0)
+  const shotA=camera.position.clone()
+  uniforms.time.value=8
+  setView(camera,d,position,0,0)
+  const shotB=camera.position.clone()
+  assert.ok(shotA.distanceTo(shotB)>3)
+  d.cinema=false;d.lightShow=true;d.showTime=0
+  setView(camera,d,position,0,0)
+  const orbitA=camera.position.clone()
+  d.showTime=3
+  setView(camera,d,position,0,0)
+  const orbitB=camera.position.clone()
+  assert.ok(orbitA.distanceTo(orbitB)>2)
+  assert.ok(Math.abs(orbitA.distanceTo(position)-orbitB.distanceTo(position))<1)
 })

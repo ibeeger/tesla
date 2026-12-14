@@ -18,6 +18,8 @@ const paths={
   boost:'M14 2L4 14H11L10 22L20 9H13Z',
   next:'M4 21V4M4 5Q8 2 12 5T21 5V15Q16 18 12 15T4 15',
   paint:'M12 2Q4 12 4 15A8 7 0 1 0 20 15Q20 12 12 2Z',
+  spark:'M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z',
+  rainbow:'M3 18A9 9 0 0 1 21 18 M6 18A6 6 0 0 1 18 18 M9 18A3 3 0 0 1 15 18',
   chevron:'M9 6L15 12L9 18'
 }
 const white='#f7f9fc',muted='#b3bdca',rule='#ffffff21'
@@ -35,16 +37,19 @@ const tips=[
 const discovery='切换到数字风格，沿右车道收集 4 枚碎片中的 3 枚。穿过光门就能从星轨隧道直达下一段。每隔 1.5 公里都有新机会。'
 function commands(d){
   const full=!!document.fullscreenElement
+  const camLabel=d.cockpit?'切换到电影运镜':d.cinema?'返回跟车视角':'进入驾驶室'
   return [
-    ['camera','camera',d.cockpit?'返回跟车视角':'进入驾驶室','切换车后视角与左侧驾驶位','C'],
+    ['camera','camera',camLabel,'在跟车、驾驶室与电影运镜间循环','C'],
     ['style',d.digital?'sun':'cube',d.digital?'切换到现实风格':'切换到数字风格','网格从车身向整条公路扩散','V'],
-    ['cruise','wheel',d.cruise?'退出自动巡航':'开启自动巡航','自动跟车和超车，手动操作接管','P'],
-    ['music','music',d.music?'关闭音乐':'播放音乐','海岸旋律与数字节拍随风格切换','B'],
+    ['cruise','wheel',d.cruise?'退出自动巡航':'开启自动巡航','自动跟车和超车，连按 4 次 P 触发彩蛋','P'],
+    ['music','music',d.music?'关闭音乐':'播放音乐','海岸旋律与数字节拍随风格和连击变奏','B'],
     ['next','next','前往下一段',sections[(section(d.s)+1)%sections.length]+'，保留当前车速和里程','N'],
-    ['boost','boost',d.boost?'恢复标准动力':'开启性能模式','手动加速更快，耗电也更快','T'],
+    ['boost','boost',d.boost?'恢复标准动力':'开启性能模式','手动加速更快，紧跟前车可尾流省电','T'],
     ['paint','paint','更换车漆',d.badges.length?'珍珠白、午夜蓝、烈焰红':'首次超车或解锁其他成就后可用','L'],
+    ['lightshow','spark',d.lightShow?'退出灯光秀':'开启特斯拉灯光秀','停车环绕展示与音乐同步灯光律动','K'],
+    ['rainbow','rainbow',d.rainbow?'关闭彩虹公路':'开启彩虹公路','致敬 Model 3 彩蛋，路面绽放彩虹光带','G'],
     ['instruments','route',d.instruments?'隐藏行车信息':'显示行车信息','在画面下方查看车速和路线','I'],
-    ['sound',d.sound?'mute':'sound',d.sound?'关闭声音':'打开声音','电机声和风声随车速变化','M'],
+    ['sound',d.sound?'mute':'sound',d.sound?'关闭声音':'打开声音','电机、风声、雷鸣与隧道回声','M'],
     ...(document.fullscreenEnabled?[['screen',full?'shrink':'expand',full?'退出全屏':'进入全屏','切换窗口与全屏显示','F']]:[]),
     ['reset','reset','回到起点','停车并重置本次行驶里程','R']
   ]
@@ -269,8 +274,8 @@ export function makeHud(d,action){
     paragraph(discovery,pad,385,cw,font)
     text('本次行程',pad,480,16,600,white,'left')
     text('电量 '+Math.round(d.battery)+'%',pad+cw,480,14,500,'#71e2b3','right')
-    text('超车 '+d.passes+' 次   ·   穿梭 '+d.shortcuts+' 次   ·   成就 '+d.badges.length+' / 5',pad,505,13,400,muted,'left')
-    paragraph('松开加速键可回收电能。在右车道绿色充电区减速，停留越久充电越多。',pad,531,cw,font)
+    text('超车 '+d.passes+' 次   ·   最高连击 ×'+d.bestCombo+'   ·   成就 '+d.badges.length+' / 6',pad,505,13,400,muted,'left')
+    paragraph('高速贴身超车触发连击补电与音乐加轨。松开加速可回收电能，右车道绿区可充电。',pad,531,cw,font)
     if(narrow)rect(pw/2,start-1,cw,1,0,rule)
     list.forEach(([id,symbol,label,detail,k],i)=>{
       const cy=start+row*(i+.5),hot=hover===rows.get(id)
@@ -301,7 +306,8 @@ export function makeHud(d,action){
   function draw(){
     const {edge}=layout
     const key=[panel.open,scroll.scrollTop,hover?.getAttribute('aria-label'),d.instruments,d.notice,
-      Math.ceil(Math.min(.36,d.remaining)*20),Math.ceil(d.warp*25),d.cruise,d.boost,d.instruments&&Math.round(d.battery),
+      Math.ceil(Math.min(.36,d.remaining)*20),Math.ceil(d.warp*25),d.cruise,d.boost,d.combo,Math.ceil((d.comboTimer||0)*10),
+      d.instruments&&Math.round(d.battery),
       d.instruments&&Math.round(d.speed*3.6),d.instruments&&Math.round(d.s),d.instruments&&Math.round(d.steer*10)].join('/')
     if(cache===key)return
     cache=key
@@ -324,6 +330,13 @@ export function makeHud(d,action){
         c.fillStyle=white;c.textAlign='center';c.textBaseline='middle'
         c.fillText(d.notice,w/2,y+1,width-22)
         c.restore()
+      }
+      if(d.combo>0&&d.comboTimer>0){
+        const ratio=Math.min(1,d.comboTimer/6.5)
+        const cx=edge+64,cy=edge+23
+        rect(cx,cy,128,36,18,'#101823cf','#ffdd6688')
+        text('COMBO  ×'+d.combo,cx,cy-2,14,700,'#ffdd66')
+        rect(cx-(1-ratio)*44,cy+12,88*ratio,3,1.5,'#48e5ff')
       }
       if(d.instruments){
         const r=w<600||h<510?42:57

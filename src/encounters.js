@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.js'
 import {point,heading} from './drive.js'
 import {trafficShell} from './car.js'
 import {shader,uniforms} from './material.js'
-import {gateStart,sector,shards,portalReady} from './journey.js'
+import {gateStart,sector,shards,portalReady,section} from './journey.js'
 
 const coachwork=shader(`
 void surface(){
@@ -134,6 +134,22 @@ const halo=shader(`void surface(){
   float a=1.-smoothstep(0.,.5,length(coord-.5));
   gl_FragColor=vec4(.16,.73,1.,a*a*smoothstep(.14,.67,mode)*.75);
 }`,{transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+const airshipHull=shader(`void surface(){
+  vec3 n=normalize(norm),v=normalize(cameraPosition-world);
+  float rim=pow(1.-clamp(abs(dot(n,v)),0.,1.),2.5);
+  float stripe=line(abs(localPos.y)-.18,.045)+line(mod(localPos.z*1.4-time*2.,1.)-.5,.05);
+  vec3 accent=mix(cyan,vec3(1.,.16,.58),step(.5,fract(localPos.z*.2+time*.25)));
+  vec3 col=vec3(.04,.07,.14)+accent*(rim*.9+stripe*(.45+.35*beat));
+  gl_FragColor=vec4(fogged(col),1.);
+}`)
+const beamCone=shader(`void surface(){
+  float fade=smoothstep(0.,1.,coord.y)*(1.-smoothstep(.75,1.,coord.y));
+  gl_FragColor=vec4(.18,.88,1.,fade*(.14+.1*beat));
+}`,{transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+const droneMat=shader(`void surface(){
+  vec3 col=mix(cyan,vec3(1.,.26,.65),.5+.5*sin(world.x*.25+time*3.));
+  gl_FragColor=vec4(col*(.85+.45*beat),1.);
+}`)
 
 export function makeEncounters(scene,cars){
   const traffic=new T.Group()
@@ -162,6 +178,32 @@ export function makeEncounters(scene,cars){
     gate.add(arc)
   }
   scene.add(gate)
+  // Futuristic skyline wonders: low-flying holo-airship and orbiting drone swarm.
+  const skyCraft=new T.Group()
+  const airship=new T.Group()
+  const blimp=new T.Mesh(new T.SphereGeometry(1,24,14),airshipHull)
+  blimp.scale.set(3.2,2.1,11.5)
+  const fin=new T.Mesh(new T.BoxGeometry(6.8,.22,2.8),airshipHull)
+  fin.position.set(0,0,7.5)
+  const ring=new T.Mesh(new T.TorusGeometry(3.5,.11,8,40),droneMat)
+  ring.rotation.x=Math.PI/2
+  ring.scale.set(1,2.6,1)
+  const cone=new T.Mesh(new T.ConeGeometry(7.5,24,20,1,true),beamCone)
+  cone.position.set(0,-13.5,0)
+  airship.add(blimp,fin,ring,cone)
+  skyCraft.add(airship)
+  const droneCount=14
+  const drones=new T.InstancedMesh(new T.OctahedronGeometry(.42),droneMat,droneCount)
+  drones.frustumCulled=false
+  const droneObj=new T.Object3D()
+  for(let i=0;i<droneCount;i++){
+    droneObj.position.set(0,20,0)
+    droneObj.updateMatrix()
+    drones.setMatrixAt(i,droneObj.matrix)
+  }
+  drones.instanceMatrix.needsUpdate=true
+  skyCraft.add(drones)
+  scene.add(skyCraft)
   return d=>{
     traffic.visible=!d.secret
     vehicles.forEach((group,i)=>{
@@ -187,6 +229,28 @@ export function makeEncounters(scene,cars){
       const s=sector(d.s)+gateStart
       gate.position.set(...point(s,-2.05,.03))
       gate.rotation.y=-heading(s)
+    }
+    const stage=section(d.s)
+    skyCraft.visible=!d.secret&&(stage>=4||d.style>.75)
+    if(skyCraft.visible){
+      const time=uniforms.time.value
+      const lead=d.s+96+26*Math.sin(time*.22)
+      const sway=-2.05+14*Math.sin(time*.18)
+      airship.position.set(...point(lead,sway,29+3.5*Math.sin(time*.45)))
+      airship.rotation.y=-heading(lead)+Math.cos(time*.18)*.16
+      airship.rotation.z=Math.cos(time*.18)*-.07
+      for(let i=0;i<droneCount;i++){
+        const phase=time*1.35+i*(Math.PI*2/droneCount)
+        const ds=d.s+36+((i*17+time*14)%135)
+        const dx=-2.05+Math.sin(phase)*11.5*(i%2?1:-1)
+        const dy=14.5+Math.cos(phase*1.5)*4.2+(stage===5?3:0)
+        droneObj.position.set(...point(ds,dx,dy))
+        droneObj.rotation.set(time*2+i,time*1.5,0)
+        droneObj.scale.setScalar(.85+.3*uniforms.beat.value)
+        droneObj.updateMatrix()
+        drones.setMatrixAt(i,droneObj.matrix)
+      }
+      drones.instanceMatrix.needsUpdate=true
     }
   }
 }

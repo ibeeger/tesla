@@ -1,7 +1,7 @@
 // Keyboard and pointer input share the same simulation controls. Releasing
 // one device must not cancel a command still held on the other.
 const held={KeyW:'go',ArrowUp:'go',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'stop'}
-const shortcuts={KeyC:'camera',KeyV:'style',KeyM:'sound',KeyF:'screen',KeyR:'reset',KeyI:'instruments',KeyP:'cruise',KeyB:'music',KeyN:'next',KeyT:'boost',KeyL:'paint'}
+const shortcuts={KeyC:'camera',KeyV:'style',KeyM:'sound',KeyF:'screen',KeyR:'reset',KeyI:'instruments',KeyP:'cruise',KeyB:'music',KeyN:'next',KeyT:'boost',KeyL:'paint',KeyK:'lightshow',KeyG:'rainbow'}
 
 export function drivingControls(surface,action,paused){
   const keys=new Set(),pressed=new Set(),pointers=new Map()

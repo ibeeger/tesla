@@ -37,7 +37,7 @@ async function start(){
   const hud=makeHud(d,action)
   const controls=drivingControls(canvas,action,()=>hud.open)
   const cabin=makeCockpit()
-  let sound,camHeading=0,prev=0
+  let sound,camHeading=0,prev=0,cruiseTaps=[],stormArmed=true
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2600000/(w*h))))
@@ -69,17 +69,53 @@ async function start(){
       d.digital=!d.digital
       if(d.digital&&!d.secret)notify(d,'在右车道收集 3 枚碎片，开启星轨')
     }
-    if(id==='camera')d.cockpit=!d.cockpit
+    if(id==='camera'){
+      d.lightShow=false
+      if(!d.cockpit&&!d.cinema){d.cockpit=true;notify(d,'驾驶室视角')}
+      else if(d.cockpit){d.cockpit=false;d.cinema=true;notify(d,'电影自动运镜')}
+      else{d.cinema=false;notify(d,'跟车视角')}
+    }
     if(id==='instruments')d.instruments=!d.instruments
     if(id==='next'){
+      d.lightShow=false
       nextSection(d,traffic)
       camHeading=heading(d.s)
     }
     if(id==='cruise'){
-      controls.clear()
-      d.cruise=!d.cruise
-      d.passing=false
-      notify(d,d.cruise?'自动巡航  ·  手动操作即可接管':'已退出巡航')
+      const now=performance.now()
+      cruiseTaps=cruiseTaps.filter(t=>now-t<2200)
+      cruiseTaps.push(now)
+      if(cruiseTaps.length>=4){
+        cruiseTaps.length=0
+        d.rainbow=!d.rainbow
+        notify(d,d.rainbow?'彩蛋触发  ·  彩虹公路！':'已关闭彩虹公路')
+      }else{
+        controls.clear()
+        d.lightShow=false
+        d.cruise=!d.cruise
+        d.passing=false
+        notify(d,d.cruise?'自动巡航  ·  手动操作即可接管':'已退出巡航')
+      }
+    }
+    if(id==='lightshow'){
+      d.lightShow=!d.lightShow
+      if(d.lightShow){
+        controls.clear()
+        d.cruise=false
+        d.passing=false
+        d.cockpit=false
+        d.cinema=false
+        d.showTime=0
+        sound??=makeAudio()
+        d.music=true
+        sound.update(d)
+        syncSound()
+        notify(d,'特斯拉灯光秀  ·  按加速键或 K 退出')
+      }else notify(d,'已退出灯光秀')
+    }
+    if(id==='rainbow'){
+      d.rainbow=!d.rainbow
+      notify(d,d.rainbow?'彩虹公路彩蛋已开启':'已关闭彩虹公路')
     }
     if(id==='boost'){
       d.boost=!d.boost&&d.battery>=5
@@ -93,8 +129,8 @@ async function start(){
     }
     if(id==='reset'){
       controls.clear()
-      const {digital,cockpit,sound,music,style,sourceStyle,instruments,paint,badges}=d
-      Object.assign(d,newDrive(),{digital,cockpit,sound,music,style,sourceStyle,instruments,paint,badges})
+      const {digital,cockpit,cinema,sound,music,style,sourceStyle,instruments,paint,badges,rainbow,rainbowMix}=d
+      Object.assign(d,newDrive(),{digital,cockpit,cinema,sound,music,style,sourceStyle,instruments,paint,badges,rainbow,rainbowMix})
       traffic.splice(0,traffic.length,...createTraffic())
       car.wheels.forEach(wheel=>wheel.rotation.set(0,0,0))
       camHeading=0
@@ -136,7 +172,20 @@ async function start(){
     climate(d)
     const storm=uniforms.time.value%13
     uniforms.lightning.value=reducedMotion.matches?0:uniforms.weather.value.z*Math.max(0,1-Math.abs(storm-6)*3.8)
+    if(uniforms.lightning.value>.6&&stormArmed){d.thunder++;stormArmed=false}
+    if(uniforms.lightning.value<.05)stormArmed=true
     uniforms.streaks.value=reducedMotion.matches?0:T.MathUtils.smoothstep(d.speed,16,42)
+    uniforms.surge.value=reducedMotion.matches?0:d.surge
+    uniforms.rainbow.value=d.rainbowMix
+    uniforms.show.value=d.lightShow?1:0
+    uniforms.stagePos.value=d.s%18000
+    if(d.lightShow){
+      const beat=uniforms.beat.value||(.5+.5*Math.sin(uniforms.time.value*10))
+      const step=Math.floor(uniforms.time.value*3.2)%4
+      const left=step===0||step===2?1:.15+beat*.85
+      const right=step===1||step===2?1:.15+beat*.85
+      uniforms.showPulse.value.set(left,right,beat)
+    }else uniforms.showPulse.value.set(0,0,0)
     if(reducedMotion.matches){
       d.warp=0
       uniforms.beat.value=0

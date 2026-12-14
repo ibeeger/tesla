@@ -7,6 +7,45 @@ import {sections,section} from './journey.js'
 // the road camera widens its field of view with speed.
 export function setView(camera,d,position,yaw,followYaw){
   const mobile=Math.max(0,1-camera.aspect)
+  if(d.lightShow&&!d.cockpit){
+    const orbit=yaw+Math.PI*.78+d.showTime*.42
+    const dist=5.4+1.8*mobile
+    const height=1.48+.32*Math.sin(d.showTime*.55)
+    camera.position.set(position.x+Math.sin(orbit)*dist,height,position.z+Math.cos(orbit)*dist)
+    camera.lookAt(position.x,.82,position.z)
+    camera.fov=46+mobile*14
+    camera.updateProjectionMatrix()
+    return
+  }
+  if(d.cinema&&!d.cockpit){
+    const t=uniforms.time.value
+    const slot=6.5,idx=Math.floor(t/slot)%4,frac=(t%slot)/slot
+    const blend=T.MathUtils.smoothstep(frac,.82,1)
+    const shot=(k)=>{
+      if(k===0)return [-2.35,2.55,.74,0,.78,-1.2]
+      if(k===1)return [2.15,-5.5,1.28,0,.85,.4]
+      if(k===2)return [Math.sin(t*.42)*3.4,5.4,1.92,0,.85,-2]
+      return [-3.8,11.2,6.2,0,.6,-8]
+    }
+    const a=shot(idx),b=shot((idx+1)%4)
+    const lerp=(i)=>a[i]+(b[i]-a[i])*blend
+    const side=lerp(0),back=lerp(1)+2.2*mobile,height=lerp(2)+.8*mobile
+    const tx=lerp(3),ty=lerp(4),tz=lerp(5)
+    const ang=followYaw
+    camera.position.set(
+      position.x-Math.sin(ang)*back+Math.cos(ang)*side,
+      height,
+      position.z+Math.cos(ang)*back+Math.sin(ang)*side
+    )
+    camera.lookAt(
+      position.x-Math.sin(ang)*tz+Math.cos(ang)*tx,
+      ty,
+      position.z+Math.cos(ang)*tz+Math.sin(ang)*tx
+    )
+    camera.fov=48+mobile*16+d.speed*.07+(d.surge||0)*3.5
+    camera.updateProjectionMatrix()
+    return
+  }
   const angle=d.cockpit?yaw:followYaw
   const back=d.cockpit?.19:7.04+3.8*mobile
   const side=d.cockpit?-.365:0
@@ -14,7 +53,7 @@ export function setView(camera,d,position,yaw,followYaw){
   camera.position.set(position.x-Math.sin(angle)*back+Math.cos(angle)*side,
     height,position.z+Math.cos(angle)*back+Math.sin(angle)*side)
   camera.rotation.set(d.cockpit?-.089:-.084,-angle,0,'YXZ')
-  camera.fov=d.cockpit?59+mobile*16+d.speed*.043:50+mobile*19+d.speed*.093
+  camera.fov=(d.cockpit?59+mobile*16+d.speed*.043:50+mobile*19+d.speed*.093)+(d.surge||0)*3.5
   camera.updateProjectionMatrix()
 }
 
@@ -239,7 +278,8 @@ function navigation(){
   function paint(d){
     const speed=Math.round(d.speed*3.6),stage=section(d.s),night=d.style>.5||stage>=4||stage===2
     const trip=(d.distance/1000).toFixed(1)
-    const key=[speed,d.sound,d.music,d.cruise,d.boost,d.secret,Math.round(d.battery),trip,Math.round(d.s),Math.round(d.x*10),night,d.braking].join('/')
+    const rainbow=d.rainbowMix>.5
+    const key=[speed,d.sound,d.music,d.cruise,d.boost,d.secret,Math.round(d.battery),trip,Math.round(d.s),Math.round(d.x*10),night,d.braking,rainbow,d.combo].join('/')
     if(previous===key)return
     previous=key
     const ink=night?'#f1f4ff':'#22262b',muted=night?'#95aabb':'#71777f'
@@ -265,7 +305,13 @@ function navigation(){
     path(-35,night?'#466784':'#ede7ce',17,true)
     for(let i=1;i<=13;i++)path(i*13,night?'#304652':'#c4d5bb',i%4?2:11)
     path(0,night?'#bbcde1':'#ffffff',24)
-    path(0,night?'#09ccec':'#327ae1',13)
+    let routeColor=night?'#09ccec':'#327ae1'
+    if(rainbow&&c.createLinearGradient){
+      const grad=c.createLinearGradient(420,40,640,420)
+      grad.addColorStop(0,'#ff3b6b');grad.addColorStop(.25,'#ffbf24');grad.addColorStop(.5,'#2ee89a');grad.addColorStop(.75,'#28b8ff');grad.addColorStop(1,'#c64cff')
+      routeColor=grad
+    }
+    path(0,routeColor,13)
     c.beginPath();c.moveTo(531,243);c.lineTo(558,298);c.lineTo(531,287);c.lineTo(504,298);c.closePath()
     c.fillStyle='#e24037';c.fill();c.strokeStyle='white';c.lineWidth=4;c.stroke()
     rect(313,23,255,58,10,'#0002')
@@ -304,7 +350,7 @@ function navigation(){
     label('MODEL 3',82,463,21,'#f4f4f5',600)
     label(trip+' km',708,463,23,'#e2e5e9')
     for(let k=0;k<5;k++)rect(218+k*9,451-k*3,6,9+k*3,2,d.sound||d.music?'white':'#717983')
-    label(d.cruise?'自动巡航':d.boost?'性能模式':'手动驾驶',376,462,23,d.cruise?'#70bfff':'#e2e5e9')
+    label(d.combo>0?'连击 ×'+d.combo:d.cruise?'自动巡航':d.boost?'性能模式':'手动驾驶',376,462,23,d.combo>0?'#ffdd66':d.cruise?'#70bfff':'#e2e5e9')
     label(Math.round(d.battery)+'%',546,462,23,d.battery<15?'#ffad66':'#71e2b3')
     map.needsUpdate=true
   }

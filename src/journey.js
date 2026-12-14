@@ -71,6 +71,7 @@ function cruise(d,cars){
   return {steer,speed:30-Math.min(7,Math.abs(heading(d.s+45)-heading(d.s))*10)}
 }
 function moveTraffic(d,cars,dt,beforeS,beforeX){
+  let draft=0
   for(const v of cars){
     const prev=v.s-beforeS
     v.speed+=(v.pace-v.speed)*dt
@@ -81,6 +82,9 @@ function moveTraffic(d,cars,dt,beforeS,beforeX){
     const gap=v.s-d.s
     const length=v.half+2.65
     const width=v.kind==='bike'?1.45:v.kind==='truck'?2.19:2.03
+    if(v.pace>0&&gap>length&&gap<28&&Math.abs(d.x-v.x)<1.35&&d.speed>15){
+      draft=Math.max(draft,1-(gap-length)/28)
+    }
     if(Math.abs(d.x-v.x)<width&&v.pace>0){
       if(Math.abs(gap)<length&&Math.abs(beforeX-v.x)>=width){
         // Block a lane change into an occupied space without teleporting either car.
@@ -97,6 +101,8 @@ function moveTraffic(d,cars,dt,beforeS,beforeX){
           d.speed=Math.min(v.speed,d.speed)
           d.braking=true
           d.clean=0
+          d.combo=0
+          d.comboTimer=0
         }
       }else if(gap<0&&-gap<length+Math.max(2,v.speed*.8)){
         v.speed=Math.min(v.speed,Math.max(0,d.speed+(-gap-length-2)*.78))
@@ -113,8 +119,22 @@ function moveTraffic(d,cars,dt,beforeS,beforeX){
         d.passes++
         if(d.passes===1)reward(d,'首次超车')
       }
+      // Reward high-speed close passes (Near Miss) with energy surge and combo multiplier.
+      const relSpeed=Math.abs(d.speed-v.speed)
+      const close=v.pace<0?separation<3.95:separation<3.35
+      if(d.speed>=22&&relSpeed>=10&&close){
+        d.combo++
+        d.bestCombo=Math.max(d.bestCombo,d.combo)
+        d.comboTimer=6.5
+        d.surge=1
+        const bonus=Math.min(6,2+d.combo*.5)
+        d.battery=clamp(d.battery+bonus,0,100)
+        if(d.combo===5)reward(d,'风驰电掣')
+        else notify(d,'险象超车  ×'+d.combo+'  ·  +'+Math.round(bonus)+'% 电量')
+      }
     }
   }
+  d.drafting+=(draft-d.drafting)*(1-Math.exp(-dt*5))
   // A queue behind a parked player must advance from front to back.
   // Keep the original array order stable because each slot owns a 3D model.
   const ahead=new Map()
@@ -174,22 +194,36 @@ export function stepJourney(d,keys,cars,dt){
   const last=d.s,oldX=d.x,oldSpeed=d.speed,oldDistance=d.distance
   d.remaining=Math.max(0,d.remaining-dt)
   d.warp=Math.max(0,d.warp-dt)
+  d.surge=Math.max(0,d.surge-dt*1.8)
+  if(d.comboTimer>0){
+    d.comboTimer=Math.max(0,d.comboTimer-dt)
+    if(d.comboTimer===0)d.combo=0
+  }
   d.gust*=Math.exp(-dt*6)
+  if(d.lightShow&&keys.has('go')){
+    d.lightShow=false
+    d.showTime=0
+    notify(d,'已退出灯光秀')
+  }
   if(d.cruise&&keys.size){
     d.cruise=false
     d.passing=false
     notify(d,'已切换为手动驾驶')
   }
-  drive(d,keys,dt,d.cruise?cruise(d,cars):null)
+  drive(d,keys,dt,d.cruise&&!d.lightShow?cruise(d,cars):null)
   const intended=d.s-last
   moveTraffic(d,cars,dt,last,oldX)
   if(d.s<last)d.s=last
   if(intended>0&&d.s-last<intended)d.distance=oldDistance+(d.distance-oldDistance)*(d.s-last)/intended
   const travel=d.distance-oldDistance
-  d.clean=Math.abs(d.x)>=3.86?0:d.clean+travel
+  if(Math.abs(d.x)>=3.86){
+    d.clean=0
+    d.combo=0
+    d.comboTimer=0
+  }else d.clean+=travel
   const coasting=d.speed<oldSpeed
   const recovery=coasting?(oldSpeed*oldSpeed-d.speed*d.speed)*.00092:0
-  const consumption=coasting?.0003:d.boost&&!d.cruise?.008:.0046
+  const consumption=(coasting?.0003:d.boost&&!d.cruise?.008:.0046)*(1-d.drafting*.4)
   d.battery=clamp(d.battery-travel*consumption+recovery+(d.charging?dt*12:0),0,100)
   if(d.battery<5&&d.boost){d.boost=false;notify(d,'电量低  ·  已退出性能模式')}
   if(d.speed>=49.99)reward(d,'极速 180')
