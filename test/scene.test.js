@@ -16,8 +16,8 @@ test('embedded maps match the six local WebP files',()=>{
     assert.deepEqual(data,readFileSync(new URL('../assets/'+name+'.webp',import.meta.url)))
   }
 })
-test('the vehicle surface has complete texture coordinates',()=>{
-  const {group,wheels}=makeCar()
+test('the vehicle surface has complete texture coordinates and cleared wheel wells',()=>{
+  const {group,chassis,wheels}=makeCar()
   assert.equal(wheels.length,4)
   group.traverse(mesh=>{
     if(!mesh.isMesh)return
@@ -26,6 +26,12 @@ test('the vehicle surface has complete texture coordinates',()=>{
     assert.ok(uv.array.every(Number.isFinite))
     assert.ok(position.array.every(Number.isFinite))
   })
+  const pos=chassis.children[0].geometry.attributes.position
+  for(let i=0;i<pos.count;i++){
+    const x=Math.abs(pos.getX(i)),y=pos.getY(i),z=pos.getZ(i)
+    const d=Math.min(Math.hypot(z+1.415,y-.344),Math.hypot(z-1.419,y-.344))
+    if(d<.36)assert.ok(x<.68)
+  }
 })
 test('a full revolution keeps all four tires upright, in the arches and on the ground',()=>{
   const {group,wheels,rollWheels}=makeCar()
