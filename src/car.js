@@ -1,5 +1,7 @@
 import * as T from '../vendor/three.module.js'
-import {shader} from './material.js'
+import {GLTFLoader} from '../vendor/GLTFLoader.js'
+import {DRACOLoader} from '../vendor/DRACOLoader.js'
+import {shader,uniforms} from './material.js'
 
 export const emblem='M0 50 L-6 9 Q-18 8 -24 16 L-29 8 Q-19 3 -5 3 L0 9 L5 3 Q19 3 29 8 L24 16 Q18 8 6 9 Z M-31 6 L-34 1 Q0 -11 34 1 L31 6 Q0 -5 -31 6 Z'
 const radius=.344, halfTrack=.8, frontZ=-1.415, rearZ=1.419
@@ -345,22 +347,24 @@ export function makeCar(){
     return mesh(new T.TubeGeometry(path,pts.length*5,r,7,false),mat)
   }
 
-  mesh(shell(body,192,true),paint)
-  mesh(shell(canopy,144,false),glass)
+  const fallbackParts=[]
+  const addFallback=(m)=>{fallbackParts.push(m);return m}
+  addFallback(mesh(shell(body,192,true),paint))
+  addFallback(mesh(shell(canopy,144,false),glass))
 
   // Front lower air intake grille, aero chin splitter & flush nose emblem.
-  const intake=mesh(new T.BoxGeometry(1.16,.14,.08),trimMat,0,.26,-2.285)
+  const intake=addFallback(mesh(new T.BoxGeometry(1.16,.14,.08),trimMat,0,.26,-2.285))
   intake.rotation.x=.22
-  const splitter=mesh(new T.BoxGeometry(1.62,.04,.22),trimMat,0,.17,-2.20)
+  const splitter=addFallback(mesh(new T.BoxGeometry(1.62,.04,.22),trimMat,0,.17,-2.20))
   splitter.rotation.x=.06
   // Flush chrome Tesla "T" nose badge conforming to the front hood slope.
-  const badgeBar=mesh(new T.BoxGeometry(.13,.014,.014),chromeMat,0,.648,-2.165)
+  const badgeBar=addFallback(mesh(new T.BoxGeometry(.13,.014,.014),chromeMat,0,.648,-2.165))
   badgeBar.rotation.x=.38
-  const badgeStem=mesh(new T.BoxGeometry(.022,.078,.014),chromeMat,0,.622,-2.205)
+  const badgeStem=addFallback(mesh(new T.BoxGeometry(.022,.078,.014),chromeMat,0,.622,-2.205))
   badgeStem.rotation.x=.46
 
   // Rear diffuser lip for a crisp planted stance.
-  mesh(new T.BoxGeometry(1.52,.11,.12),trimMat,0,.21,2.30)
+  addFallback(mesh(new T.BoxGeometry(1.52,.11,.12),trimMat,0,.21,2.30))
 
   function groundPlane(x,y,z,w,h,material){
     const plane=plate(x,y,z,w,h,material)
@@ -372,44 +376,44 @@ export function makeCar(){
 
   for(const s of [-1,1]){
     // Swept Model 3 LED headlamp + flush DRL light pipe + fog-light intake & bar.
-    mesh(headLampGeo(s),headlampMat)
+    addFallback(mesh(headLampGeo(s),headlampMat))
     const drlPts=[0,.35,.7,1].map(tx=>{
       const [px,py,pz]=bodyPoint(7.3+tx*4.2+.86*(2.4-tx*.85),s*(Math.PI-(.33+tx*.66-.04)))
       return [px+s*.015,py+.011,pz-.015]
     })
-    tube(drlPts,.011,drlMat)
-    const fogPocket=mesh(new T.BoxGeometry(.27,.085,.07),trimMat,s*.68,.355,-2.155)
+    addFallback(tube(drlPts,.011,drlMat))
+    const fogPocket=addFallback(mesh(new T.BoxGeometry(.27,.085,.07),trimMat,s*.68,.355,-2.155))
     fogPocket.rotation.y=s*-.34
-    const fogBar=mesh(new T.BoxGeometry(.16,.018,.024),drlMat,s*.695,.368,-2.185)
+    const fogBar=addFallback(mesh(new T.BoxGeometry(.16,.018,.024),drlMat,s*.695,.368,-2.185))
     fogBar.rotation.y=s*-.34
     const [gx,gy,gz]=bodyPoint(9.2,s*(Math.PI-.58))
-    const hGlare=plate(gx+s*.04,gy+.02,gz-.05,.82,.38,headGlare)
+    const hGlare=addFallback(plate(gx+s*.04,gy+.02,gz-.05,.82,.38,headGlare))
     hGlare.rotation.y=Math.PI+s*-.28
 
     // Flush Model 3 L-shaped satin-black door handles & Autopilot fender camera.
     for(const dz of [.04,.94]){
-      const handle=mesh(new T.BoxGeometry(.022,.028,.145),trimMat,s*.942,.875,dz)
+      const handle=addFallback(mesh(new T.BoxGeometry(.022,.028,.145),trimMat,s*.942,.875,dz))
       handle.rotation.z=s*-.08
     }
-    const camBadge=mesh(new T.BoxGeometry(.026,.042,.15),trimMat,s*.946,.745,-.92)
+    const camBadge=addFallback(mesh(new T.BoxGeometry(.026,.042,.15),trimMat,s*.946,.745,-.92))
     camBadge.rotation.y=s*.06
 
     for(const z of [frontZ,rearZ]){
       // Deep inner wheel-well liner barrel behind each tire.
-      const liner=mesh(new T.CylinderGeometry(.395,.395,.26,28,1,true,0,Math.PI),trimMat,s*.72,radius,z)
+      const liner=addFallback(mesh(new T.CylinderGeometry(.395,.395,.26,28,1,true,0,Math.PI),trimMat,s*.72,radius,z))
       liner.rotation.z=Math.PI/2
 
       // Stationary metallic brake rotor & red Performance brake caliper inside the hub.
-      const rotor=new T.Mesh(new T.CylinderGeometry(.175,.175,.022,32),chromeMat)
+      const rotor=addFallback(new T.Mesh(new T.CylinderGeometry(.175,.175,.022,32),chromeMat))
       rotor.rotation.z=Math.PI/2
       rotor.position.set(s*(halfTrack-.02),radius,z)
       group.add(rotor)
-      const caliper=new T.Mesh(new T.BoxGeometry(.055,.11,.065),caliperMat)
+      const caliper=addFallback(new T.Mesh(new T.BoxGeometry(.055,.11,.065),caliperMat))
       caliper.position.set(s*(halfTrack+.01),radius+.02,z+(z<0?.13:-.13))
       group.add(caliper)
 
       // Mount once along X. Local X rolls inside the steering rotation around Y.
-      const wheel=new T.Group()
+      const wheel=addFallback(new T.Group())
       wheel.position.set(s*halfTrack,radius,z)
       wheel.rotation.order='YXZ'
       group.add(wheel)
@@ -436,15 +440,154 @@ export function makeCar(){
     }
 
     // Sleek sculpted aero side mirror with dark lower stem & painted upper cap.
-    tube([[s*.805,1.00,-.84],[s*.92,1.045,-.86],[s*1.01,1.08,-.874]],.026,trimMat)
-    const mirror=mesh(new T.SphereGeometry(1,32,12),paint,s*1.028,1.095,-.892)
+    addFallback(tube([[s*.805,1.00,-.84],[s*.92,1.045,-.86],[s*1.01,1.08,-.874]],.026,trimMat))
+    const mirror=addFallback(mesh(new T.SphereGeometry(1,32,12),paint,s*1.028,1.095,-.892))
     mirror.scale.set(.132,.054,.088)
-    const back=mesh(new T.SphereGeometry(1,24,12),trimMat,s*1.028,1.084,-.856)
+    const back=addFallback(mesh(new T.SphereGeometry(1,24,12),trimMat,s*1.028,1.084,-.856))
     back.scale.set(.126,.048,.066)
 
     // Rear tail light flares and ground reflection.
-    plate(s*.638,.902,2.38,.84,.34,glare)
+    addFallback(plate(s*.638,.902,2.38,.84,.34,glare))
     groundPlane(s*.66,.023,2.55,1.11,1.6,glare)
+  }
+
+  let glb=null
+  async function loadRealModel(url='./assets/model3.glb',dracoPath='./vendor/draco/'){
+    const loader=new GLTFLoader()
+    const draco=new DRACOLoader()
+    draco.setDecoderPath(dracoPath)
+    loader.setDRACOLoader(draco)
+    try{
+      const asset=await loader.loadAsync(url)
+      const root=asset.scene
+      // Normalize dimensions to authentic Model 3 length (4.694m) and ground tires at y=0.
+      root.updateMatrixWorld(true)
+      const rawBox=new T.Box3().setFromObject(root)
+      const size=rawBox.getSize(new T.Vector3())
+      const lengthAxis=Math.max(size.x,size.z)
+      if(size.x>size.z)root.rotation.y=Math.PI/2
+      const scale=4.694/Math.max(.001,lengthAxis)
+      root.scale.setScalar(scale)
+      root.updateMatrixWorld(true)
+      const box=new T.Box3().setFromObject(root)
+      const center=box.getCenter(new T.Vector3())
+      root.position.set(-center.x,-box.min.y,-center.z)
+
+      const paintMats=[],glassMats=[],headMats=[],tailLeftMats=[],tailRightMats=[],brakeMats=[],indLeftMats=[],indRightMats=[],fogMats=[],allMats=[],axles=[]
+      const seenMats=new Set()
+      root.traverse(obj=>{
+        if(obj.name==='wheels'||obj.name==='wheels.001')axles.push(obj)
+        if(!obj.isMesh||!obj.material)return
+        const list=Array.isArray(obj.material)?obj.material:[obj.material]
+        for(const mat of list){
+          if(seenMats.has(mat))continue
+          seenMats.add(mat)
+          allMats.push(mat)
+          const n=(mat.name||'').toLowerCase()
+          if(/^primary/.test(n)){
+            mat.metalness=.32
+            mat.roughness=.16
+            mat.envMapIntensity=1.55
+            paintMats.push(mat)
+          }else if(/glass/.test(n)){
+            mat.color.setRGB(.06,.09,.12)
+            mat.metalness=.15
+            mat.roughness=.05
+            mat.transparent=true
+            mat.opacity=.58
+            mat.envMapIntensity=1.9
+            glassMats.push(mat)
+          }else if(/front.?light/.test(n)){
+            mat.color.setRGB(.95,.98,1)
+            mat.emissive=new T.Color(.92,.97,1)
+            mat.emissiveIntensity=1.4
+            headMats.push(mat)
+          }else if(/foglight/.test(n)){
+            mat.color.setRGB(1,.98,.92)
+            mat.emissive=new T.Color(1,.96,.88)
+            mat.emissiveIntensity=.95
+            fogMats.push(mat)
+          }else if(/breaklight/.test(n)){
+            mat.color.setRGB(.75,.04,.04)
+            mat.emissive=new T.Color(1,.06,.04)
+            mat.emissiveIntensity=.5
+            brakeMats.push(mat)
+          }else if(/left_rear_light/.test(n)){
+            mat.color.setRGB(.7,.03,.03)
+            mat.emissive=new T.Color(1,.05,.04)
+            mat.emissiveIntensity=.8
+            tailLeftMats.push(mat)
+          }else if(/right_rear_light/.test(n)){
+            mat.color.setRGB(.7,.03,.03)
+            mat.emissive=new T.Color(1,.05,.04)
+            mat.emissiveIntensity=.8
+            tailRightMats.push(mat)
+          }else if(/indicator.*l/.test(n)){
+            mat.emissive=new T.Color(1,.55,.02)
+            mat.emissiveIntensity=0
+            indLeftMats.push(mat)
+          }else if(/indicator.*r/.test(n)){
+            mat.emissive=new T.Color(1,.55,.02)
+            mat.emissiveIntensity=0
+            indRightMats.push(mat)
+          }else if(/chrome|aluminium|movsteer|hub|wheel/.test(n)){
+            mat.envMapIntensity=1.3
+          }else{
+            mat.envMapIntensity=.75
+          }
+        }
+      })
+      chassis.add(root)
+      for(const part of fallbackParts)part.visible=false
+      glb={root,paintMats,glassMats,headMats,tailLeftMats,tailRightMats,brakeMats,indLeftMats,indRightMats,fogMats,allMats,axles}
+      return true
+    }finally{
+      draco.dispose()
+    }
+  }
+
+  const tmpColor=new T.Color(),cyberBase=new T.Color(.05,.13,.24),cyberEmissive=new T.Color(.08,.76,1),surgeCol=new T.Color(.25,.92,1),prismCol=new T.Color()
+  function updateVisuals(d){
+    if(!glb)return
+    const env=uniforms.reflections.value
+    if(env&&glb.allMats[0]&&glb.allMats[0].envMap!==env){
+      for(const m of glb.allMats){m.envMap=env;m.needsUpdate=true}
+    }
+    const mode=uniforms.mode.value,show=uniforms.show.value,surge=uniforms.surge.value,rb=uniforms.rainbow.value
+    const sp=uniforms.showPulse.value,night=uniforms.weather.value.x,rain=uniforms.weather.value.z,t=uniforms.time.value
+    const [pr,pg,pb]=[[0.94,0.95,0.97],[0.14,0.29,0.58],[0.85,0.11,0.09]][d.paint]
+    tmpColor.setRGB(pr,pg,pb).lerp(cyberBase,mode*.85)
+    if(rb>.01){
+      prismCol.setHSL((t*.18)%1,.85,.55)
+      tmpColor.lerp(prismCol,rb*.14)
+    }
+    const addEm=(target,src,k)=>{target.r+=src.r*k;target.g+=src.g*k;target.b+=src.b*k}
+    for(const m of glb.paintMats){
+      m.color.copy(tmpColor)
+      if(!m.emissive)m.emissive=new T.Color()
+      m.emissive.setRGB(0,0,0)
+      if(mode>.01)addEm(m.emissive,cyberEmissive,mode*(.24+.18*uniforms.beat.value))
+      if(surge>.01)addEm(m.emissive,surgeCol,surge*.75)
+      if(show>.01)addEm(m.emissive,cyberEmissive,show*sp.z*.32)
+      m.emissiveIntensity=1
+    }
+    for(const m of glb.glassMats){
+      if(!m.emissive)m.emissive=new T.Color()
+      m.emissive.copy(cyberEmissive)
+      m.emissiveIntensity=mode*.35
+    }
+    const headLevel=1.2+night*1.2+rain*.6+show*sp.z*2.4
+    for(const m of glb.headMats)m.emissiveIntensity=headLevel
+    for(const m of glb.fogMats)m.emissiveIntensity=.85+night*.9+show*sp.z*1.8
+    const brakeLevel=d.braking?3.4:.65
+    for(const m of glb.brakeMats)m.emissiveIntensity=Math.max(brakeLevel,show*sp.z*3.2)
+    for(const m of glb.tailLeftMats)m.emissiveIntensity=Math.max(brakeLevel,show*sp.x*3.5)
+    for(const m of glb.tailRightMats)m.emissiveIntensity=Math.max(brakeLevel,show*sp.y*3.5)
+    const blink=Math.sin(t*10)>0?1:0
+    const leftInd=show>.01?sp.x*2.6:(d.steer<-.45&&d.speed>2?blink*2.2:0)
+    const rightInd=show>.01?sp.y*2.6:(d.steer>.45&&d.speed>2?blink*2.2:0)
+    for(const m of glb.indLeftMats)m.emissiveIntensity=leftInd
+    for(const m of glb.indRightMats)m.emissiveIntensity=rightInd
   }
 
   function rollWheels(travel,turn,speed){
@@ -458,10 +601,13 @@ export function makeCar(){
       const distance=travel*Math.hypot(along,across)
       wheel.rotation.x=(wheel.rotation.x-distance/radius)%(2*Math.PI)
     }
+    if(glb&&travel>0){
+      for(const axle of glb.axles)axle.rotation.x=(axle.rotation.x-travel/radius)%(2*Math.PI)
+    }
     // Fade fine tread at speed to avoid a strobing, backwards-spinning pattern.
     tire.uniforms.treadVisibility.value=1-T.MathUtils.smoothstep(speed,1.5,6)
   }
-  return {group,chassis,wheels,rollWheels}
+  return {group,chassis,wheels,rollWheels,loadRealModel,updateVisuals}
 }
 
 // Share the vehicle profiles with the smaller background cars.

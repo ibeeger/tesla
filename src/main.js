@@ -34,14 +34,22 @@ if(!gl){
 async function start(){
   const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
   renderer.autoClear=false
-  await loadMaps(renderer)
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,1,.045,1050)
+  // Synchronized PBR lighting illuminates the real 2024 Model 3 GLB without altering ShaderMaterial world.
+  const hemiLight=new T.HemisphereLight(0xb2d4f4,0x3d363a,1.35)
+  const sunLight=new T.DirectionalLight(0xffdcb8,2.45)
+  const fillLight=new T.DirectionalLight(0x88c4ff,.9)
+  scene.add(hemiLight,sunLight,sunLight.target,fillLight,fillLight.target)
   const d=newDrive()
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   let introPhase=intro?'ready':'done',wantAudio=true
   if(introPhase==='ready')d.intro=1
   const car=makeCar(),world=landscape(scene)
   scene.add(car.group)
+  await Promise.all([
+    loadMaps(renderer),
+    car.loadRealModel('./assets/model3.glb','./vendor/draco/').catch(err=>console.warn('GLB fallback:',err))
+  ])
   const traffic=createTraffic(),encounters=makeEncounters(scene,traffic),rain=rainPass()
   const reflect=reflectionProbe(renderer,scene,car.group)
   const hud=makeHud(d,action)
@@ -276,6 +284,17 @@ async function start(){
     uniforms.carForward.value.set(Math.sin(bodyYaw),0,-Math.cos(bodyYaw))
     car.chassis.rotation.z=-delta*.017
     car.rollWheels(d.distance-previousDistance,jumped?0:bodyYaw-previousYaw,d.speed)
+    const nightAmt=uniforms.weather.value.x
+    const digiAmt=uniforms.mode.value
+    sunLight.position.set(x+uniforms.sun.value.x*24,10+uniforms.sun.value.y*24,z+uniforms.sun.value.z*24)
+    sunLight.target.position.set(x,.8,z)
+    sunLight.intensity=(2.5*(1-nightAmt*.65))*(1-digiAmt*.55)
+    fillLight.position.set(x-uniforms.sun.value.x*18,7,z-uniforms.sun.value.z*18)
+    fillLight.target.position.set(x,.8,z)
+    fillLight.color.setHex(digiAmt>.5?0x38e8ff:0x88c4ff)
+    fillLight.intensity=.85+digiAmt*.95+uniforms.show.value*uniforms.showPulse.value.z*.7
+    hemiLight.intensity=1.35*(1-nightAmt*.55)+digiAmt*.45
+    car.updateVisuals(d)
     setView(camera,d,car.group.position,bodyYaw,camHeading)
     if(!reducedMotion.matches)camera.rotation.z+=d.gust*.006*Math.sin(uniforms.time.value*29)
     car.group.visible=!d.cockpit
