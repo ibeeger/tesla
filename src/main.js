@@ -1,0 +1,171 @@
+import * as T from '../vendor/three.module.js'
+import {newDrive,point,heading} from './drive.js'
+import {createTraffic,stepJourney,nextSection,notify} from './journey.js'
+import {makeEncounters} from './encounters.js'
+import {climate,rainPass} from './scenery.js'
+import {makeAudio} from './audio.js'
+import {uniforms} from './material.js'
+import {landscape} from './world.js'
+import {makeCar} from './car.js'
+import {loadMaps,reflectionProbe} from './light.js'
+import {makeCockpit,setView} from './cockpit.js'
+import {makeHud} from './hud.js'
+import {drivingControls} from './controls.js'
+
+const status=document.getElementById('status')
+const canvas=document.querySelector('canvas')
+const gl=canvas.getContext('webgl2',{antialias:true,alpha:false})
+if(!gl){
+  status.textContent='需要 WebGL 2 才能驾驶。请开启浏览器硬件加速后刷新。'
+}else{
+  start().catch(error=>{
+    console.error(error)
+    status.textContent='无法载入公路场景，请尝试刷新页面。'
+  })
+}
+async function start(){
+  const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
+  renderer.autoClear=false
+  await loadMaps(renderer)
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,1,.045,1050)
+  const d=newDrive()
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+  const car=makeCar(),world=landscape(scene)
+  scene.add(car.group)
+  const traffic=createTraffic(),encounters=makeEncounters(scene,traffic),rain=rainPass()
+  const reflect=reflectionProbe(renderer,scene,car.group)
+  const hud=makeHud(d,action)
+  const controls=drivingControls(canvas,action,()=>hud.open)
+  const cabin=makeCockpit()
+  let sound,camHeading=0,prev=0
+  function resize(){
+    const w=canvas.clientWidth,h=canvas.clientHeight
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2600000/(w*h))))
+    renderer.setSize(w,h,false)
+    camera.aspect=w/h
+    // Keep sunset and its reflection inside the portrait field of view.
+    const azimuth=Math.min(.369,.38*camera.aspect)
+    uniforms.sun.value.set(-Math.sin(azimuth),.099,-Math.cos(azimuth)).normalize()
+    hud.resize(w,h)
+    cabin.resize(w,h)
+  }
+  window.addEventListener('resize',resize)
+  document.addEventListener('fullscreenchange',resize)
+  resize()
+  function syncSound(){
+    if(!sound)return
+    if((d.sound||d.music)&&!document.hidden&&!hud.open)sound.ctx.resume()
+    else sound.ctx.suspend()
+  }
+  function action(id){
+    if(id==='help'||hud.open){
+      controls.clear()
+      hud.toggle()
+      prev=0
+      syncSound()
+      if(id==='help')return
+    }
+    if(id==='style'){
+      d.digital=!d.digital
+      if(d.digital&&!d.secret)notify(d,'在右车道收集 3 枚碎片，开启星轨')
+    }
+    if(id==='camera')d.cockpit=!d.cockpit
+    if(id==='instruments')d.instruments=!d.instruments
+    if(id==='next'){
+      nextSection(d,traffic)
+      camHeading=heading(d.s)
+    }
+    if(id==='cruise'){
+      controls.clear()
+      d.cruise=!d.cruise
+      d.passing=false
+      notify(d,d.cruise?'自动巡航  ·  手动操作即可接管':'已退出巡航')
+    }
+    if(id==='boost'){
+      d.boost=!d.boost&&d.battery>=5
+      notify(d,d.battery<5?'电量低  ·  暂不可用':d.boost?'性能模式  ·  加速增强':'已恢复标准动力')
+    }
+    if(id==='paint'){
+      if(d.badges.length){
+        d.paint=(d.paint+1)%3
+        notify(d,['珍珠白','午夜蓝','烈焰红'][d.paint])
+      }else notify(d,'获得首个成就后可更换车漆')
+    }
+    if(id==='reset'){
+      controls.clear()
+      const {digital,cockpit,sound,music,style,sourceStyle,instruments,paint,badges}=d
+      Object.assign(d,newDrive(),{digital,cockpit,sound,music,style,sourceStyle,instruments,paint,badges})
+      traffic.splice(0,traffic.length,...createTraffic())
+      car.wheels.forEach(wheel=>wheel.rotation.set(0,0,0))
+      camHeading=0
+    }
+    if(id==='sound'||id==='music'){
+      sound??=makeAudio()
+      d[id]=!d[id]
+      sound.update(d)
+      if(id==='music')notify(d,d.music?'音乐开启  ·  随世界切换编曲':'音乐已关闭')
+      syncSound()
+    }
+    if(id==='screen'){
+      if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+      else document.documentElement.requestFullscreen?.().catch(()=>{})
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{
+    prev=0;controls.clear()
+    syncSound()
+  })
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='图形连接中断，等待恢复…'})
+  canvas.addEventListener('webglcontextrestored',()=>{status.textContent=''})
+  const steering=()=>d.steer*Math.min(1,d.speed*.4)
+  function render(ms){
+    const dt=prev&&!hud.open?Math.min((ms-prev)*.001,.12):0
+    prev=ms
+    const previousDistance=d.distance,previousYaw=heading(d.s)+steering()*.128,previousS=d.s
+    const substeps=Math.max(1,Math.ceil(dt*100))
+    if(!hud.open){
+      for(let i=0;i<substeps;i++)stepJourney(d,controls.keys,traffic,dt/substeps)
+      uniforms.beat.value=sound&&(d.music||d.sound)?sound.update(d):0
+    }
+    if(reducedMotion.matches)d.style=d.sourceStyle=Number(d.digital)
+    uniforms.mode.value=d.style
+    uniforms.sourceStyle.value=d.sourceStyle
+    uniforms.time.value+=dt
+    uniforms.brake.value=Number(d.braking)
+    uniforms.bodyPaint.value.fromArray([[1,1,1],[.21,.369,.655],[.93,.17,.107]][d.paint])
+    climate(d)
+    const storm=uniforms.time.value%13
+    uniforms.lightning.value=reducedMotion.matches?0:uniforms.weather.value.z*Math.max(0,1-Math.abs(storm-6)*3.8)
+    uniforms.streaks.value=reducedMotion.matches?0:T.MathUtils.smoothstep(d.speed,16,42)
+    if(reducedMotion.matches){
+      d.warp=0
+      uniforms.beat.value=0
+    }
+    const a=heading(d.s),delta=steering(),bodyYaw=a+delta*.128
+    const jumped=d.s-previousS>20
+    if(jumped)camHeading=a
+    camHeading+=(a-camHeading)*(1-Math.exp(-dt*10))
+    const [x,,z]=point(d.s,d.x)
+    car.group.position.set(x,0,z)
+    car.group.rotation.y=-bodyYaw
+    uniforms.carCenter.value.set(x,.81,z)
+    uniforms.carForward.value.set(Math.sin(bodyYaw),0,-Math.cos(bodyYaw))
+    car.chassis.rotation.z=-delta*.017
+    car.rollWheels(d.distance-previousDistance,jumped?0:bodyYaw-previousYaw,d.speed)
+    setView(camera,d,car.group.position,bodyYaw,camHeading)
+    if(!reducedMotion.matches)camera.rotation.z+=d.gust*.006*Math.sin(uniforms.time.value*29)
+    car.group.visible=!d.cockpit
+    world(d.s,camera,d)
+    encounters(d)
+    if(!d.cockpit)reflect()
+    renderer.clear()
+    renderer.render(scene,camera)
+    rain(renderer,camera)
+    if(d.cockpit)cabin.render(renderer,d)
+    hud.render(renderer)
+    if(status.textContent&&!gl.isContextLost())status.textContent=''
+    requestAnimationFrame(render)
+  }
+  requestAnimationFrame(render)
+}
+
