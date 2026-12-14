@@ -3,14 +3,14 @@ export const uniforms={
   carCenter:{value:new T.Vector3()},carForward:{value:new T.Vector3(0,0,-1)},
   sourceStyle:{value:0},weather:{value:new T.Vector4()},beat:{value:0},bodyPaint:{value:new T.Vector3(1,1,1)},
   streaks:{value:0},lightning:{value:0},
-  surge:{value:0},rainbow:{value:0},show:{value:0},showPulse:{value:new T.Vector3()},stagePos:{value:0},
+  surge:{value:0},rainbow:{value:0},laneCenter:{value:2.05},show:{value:0},showPulse:{value:new T.Vector3()},stagePos:{value:0},
   coastMap:{value:null},asphaltMap:{value:null},rockMap:{value:null},
   treesMap:{value:null},rearMap:{value:null},interiorMap:{value:null},reflections:{value:null},
   sun:{value:new T.Vector3(-.359,.099,-.928).normalize()},mode:{value:0},time:{value:0},brake:{value:0}}
 export const shared=`
 uniform float mode,time,brake,sourceStyle;
 uniform vec4 weather;
-uniform float beat,streaks,lightning,surge,rainbow,show,stagePos;
+uniform float beat,streaks,lightning,surge,rainbow,laneCenter,show,stagePos;
 uniform vec3 showPulse;
 uniform vec3 bodyPaint;
 uniform vec3 carCenter,carForward;
@@ -390,13 +390,36 @@ void surface(){
   }
   vec3 roadCol=mix(color,dark,styleMix);
   if(rainbow>.001){
-    float laneMask=1.-smoothstep(4.2,5.0,abs(p.x+2.05)-2.05);
-    float band=p.x*.52+p.y*.06-time*2.6;
-    vec3 spectrum=.52+.48*cos(6.28318*(band*.22+vec3(0.,.33,.67)));
-    float shimmer=smoothstep(.88,.99,hash(floor(vec2(p.x*5.,p.y*1.5-time*6.))));
-    float railGlow=exp(-abs(abs(p.x+2.05)-6.15)*3.5);
-    vec3 rb=spectrum*(.58+.35*sheen+.25*beat)+vec3(1.,.96,.9)*shimmer*.45+spectrum*railGlow*.55;
-    roadCol=mix(roadCol,rb,rainbow*laneMask*.84);
+    // Official Tesla Rainbow Road: 6 parallel longitudinal color bands inside
+    // the active driving lane, framed by glowing Autopilot blue lane edges.
+    float relX=p.x-laneCenter;
+    float halfW=1.94;
+    float u=(relX+halfW)/(2.*halfW);
+    float inLane=smoothstep(-.015,.015,u)*(1.-smoothstep(.985,1.015,u));
+    float band=clamp(u,0.,.999)*6.;
+    float idx=floor(band);
+    float f=fract(band);
+    vec3 c0=vec3(1.,.12,.16);
+    vec3 c1=vec3(1.,.54,.02);
+    vec3 c2=vec3(1.,.90,.05);
+    vec3 c3=vec3(.08,.85,.30);
+    vec3 c4=vec3(.09,.56,1.);
+    vec3 c5=vec3(.62,.20,1.);
+    vec3 stripe=idx<.5?mix(c0,c1,smoothstep(.88,1.,f)):
+                idx<1.5?mix(c1,c2,smoothstep(.88,1.,f)):
+                idx<2.5?mix(c2,c3,smoothstep(.88,1.,f)):
+                idx<3.5?mix(c3,c4,smoothstep(.88,1.,f)):
+                idx<4.5?mix(c4,c5,smoothstep(.88,1.,f)):c5;
+    float flow=.88+.14*sin(p.y*.55-time*11.)+.1*beat;
+    float sparkle=smoothstep(.92,.995,hash(floor(vec2(p.x*6.,p.y*2.-time*8.))));
+    float apBorder=line(abs(relX)-halfW,.085);
+    float apGlow=exp(-abs(abs(relX)-halfW)*5.5);
+    vec3 rb=stripe*flow+vec3(1.,.98,.92)*sparkle*.42;
+    roadCol=mix(roadCol,rb,rainbow*inLane*.9);
+    roadCol+=vec3(.18,.64,1.)*(apBorder*.95+apGlow*.35)*rainbow;
+    // Soft rainbow bounce light onto the adjacent shoulder/lane.
+    float spill=exp(-max(0.,abs(relX)-halfW)*1.6)*(1.-inLane);
+    roadCol+=mix(c0,c5,step(0.,relX))*spill*.14*rainbow;
   }
   gl_FragColor=vec4(fogged(roadCol),1.);
 }`,{layer:'road'})

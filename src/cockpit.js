@@ -305,13 +305,7 @@ function navigation(){
     path(-35,night?'#466784':'#ede7ce',17,true)
     for(let i=1;i<=13;i++)path(i*13,night?'#304652':'#c4d5bb',i%4?2:11)
     path(0,night?'#bbcde1':'#ffffff',24)
-    let routeColor=night?'#09ccec':'#327ae1'
-    if(rainbow&&c.createLinearGradient){
-      const grad=c.createLinearGradient(420,40,640,420)
-      grad.addColorStop(0,'#ff3b6b');grad.addColorStop(.25,'#ffbf24');grad.addColorStop(.5,'#2ee89a');grad.addColorStop(.75,'#28b8ff');grad.addColorStop(1,'#c64cff')
-      routeColor=grad
-    }
-    path(0,routeColor,13)
+    path(0,night?'#09ccec':'#327ae1',13)
     c.beginPath();c.moveTo(531,243);c.lineTo(558,298);c.lineTo(531,287);c.lineTo(504,298);c.closePath()
     c.fillStyle='#e24037';c.fill();c.strokeStyle='white';c.lineWidth=4;c.stroke()
     rect(313,23,255,58,10,'#0002')
@@ -327,11 +321,28 @@ function navigation(){
     if(speed)rect(146,175,d.braking?-74:speed*.56,4,2,d.braking?'#4d9761':ink)
     const lane=heading(d.s+30)-a
     c.save();c.beginPath();c.rect(0,192,292,238);c.clip()
+    const laneOffset=-(d.x-(d.x>0?2.05:-2.05))*44
+    const edgePt=(u,k)=>146+(u*89+laneOffset)*k
+    if(rainbow){
+      const bands=['#ff2226','#ff8c00','#ffe600','#14d94c','#1c8cff','#9b32ff']
+      bands.forEach((col,i)=>{
+        const u0=-1+i/3,u1=-1+(i+1)/3
+        c.beginPath()
+        c.moveTo(edgePt(u0,1.48),440)
+        c.quadraticCurveTo(edgePt(u0,.52),275,edgePt(u0,.11)+lane*62,209)
+        c.lineTo(edgePt(u1,.11)+lane*62,209)
+        c.quadraticCurveTo(edgePt(u1,.52),275,edgePt(u1,1.48),440)
+        c.closePath()
+        c.fillStyle=col
+        c.fill()
+      })
+    }
     for(const sign of [-1,1]){
-      const offset=sign*89-(d.x-(d.x>0?2.05:-2.05))*44
-      c.beginPath();c.moveTo(146+offset*1.48,440)
-      c.quadraticCurveTo(146+offset*.52,275,146+offset*.11+lane*62,209)
-      c.lineWidth=5;c.strokeStyle=night?'#697989':'#b7bec3';c.stroke()
+      c.beginPath();c.moveTo(edgePt(sign,1.48),440)
+      c.quadraticCurveTo(edgePt(sign,.52),275,edgePt(sign,.11)+lane*62,209)
+      c.lineWidth=rainbow?6:5
+      c.strokeStyle=rainbow?'#3fa6ff':d.cruise?'#3d8ef7':night?'#697989':'#b7bec3'
+      c.stroke()
     }
     rect(89,318,114,55,21,'#0003')
     rect(94,252,104,116,30,'#818995')

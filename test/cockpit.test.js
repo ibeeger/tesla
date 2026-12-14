@@ -26,8 +26,8 @@ test('view switches from chase to the left seat and back without changing the dr
 })
 
 test('steering, speed and screen layout follow driving and display changes',()=>{
-  const labels=[]
-  const context=new Proxy({fillText:t=>labels.push(t)},{get:(o,k)=>o[k]??(()=>{})})
+  const labels=[],fills=[]
+  const context=new Proxy({fillText:t=>labels.push(t),fill(){fills.push(this.fillStyle)}},{get:(o,k)=>o[k]??(()=>{})})
   globalThis.document={createElement:()=>({getContext:()=>context})}
   globalThis.matchMedia=()=>({matches:false})
   const cockpit=makeCockpit(),d=newDrive()
@@ -44,9 +44,11 @@ test('steering, speed and screen layout follow driving and display changes',()=>
   assert.ok(labels.includes(36))
   d.steer=1
   d.speed=20
+  d.rainbowMix=1
   cockpit.render(renderer,d)
   assert.ok(wheel.rotation.z<0)
   assert.ok(labels.includes(72))
+  for(const col of ['#ff2226','#ff8c00','#ffe600','#14d94c','#1c8cff','#9b32ff'])assert.ok(fills.includes(col))
   cockpit.resize(390,844)
   cockpit.render(renderer,d)
   assert.equal(clears,3)

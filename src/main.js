@@ -88,7 +88,8 @@ async function start(){
       if(cruiseTaps.length>=4){
         cruiseTaps.length=0
         d.rainbow=!d.rainbow
-        notify(d,d.rainbow?'彩蛋触发  ·  彩虹公路！':'已关闭彩虹公路')
+        if(d.rainbow&&!d.music){sound??=makeAudio();d.music=true;sound.update(d);syncSound()}
+        notify(d,d.rainbow?'彩蛋触发  ·  彩虹公路！(More Cowbell)':'已关闭彩虹公路')
       }else{
         controls.clear()
         d.lightShow=false
@@ -115,6 +116,7 @@ async function start(){
     }
     if(id==='rainbow'){
       d.rainbow=!d.rainbow
+      if(d.rainbow&&!d.music){sound??=makeAudio();d.music=true;sound.update(d);syncSound()}
       notify(d,d.rainbow?'彩虹公路彩蛋已开启':'已关闭彩虹公路')
     }
     if(id==='boost'){
@@ -177,6 +179,8 @@ async function start(){
     uniforms.streaks.value=reducedMotion.matches?0:T.MathUtils.smoothstep(d.speed,16,42)
     uniforms.surge.value=reducedMotion.matches?0:d.surge
     uniforms.rainbow.value=d.rainbowMix
+    const targetLane=d.x>=0?2.05:-2.05
+    uniforms.laneCenter.value+=(targetLane-uniforms.laneCenter.value)*(1-Math.exp(-dt*9))
     uniforms.show.value=d.lightShow?1:0
     uniforms.stagePos.value=d.s%18000
     if(d.lightShow){

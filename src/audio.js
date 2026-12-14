@@ -42,16 +42,23 @@ export function makeAudio(){
     voice.connect(env);voice.start(at);voice.stop(at+duration+.03)
     voice.onended=()=>{voice.disconnect();env.disconnect()}
   }
-  function cowbell(dest,at,level=.048){
-    for(const hz of [560,845]){
-      const osc=ctx.createOscillator(),env=bus(dest)
+  function cowbell(dest,at,level=.065){
+    // Classic 808-style metallic cowbell (540Hz + 800Hz through bandpass).
+    const bp=ctx.createBiquadFilter(),env=bus(dest)
+    bp.type='bandpass'
+    bp.frequency.setValueAtTime(720,at)
+    bp.Q?.setValueAtTime(2.4,at)
+    env.gain.setValueAtTime(0,at)
+    env.gain.linearRampToValueAtTime(level,at+.004)
+    env.gain.exponentialRampToValueAtTime(.0001,at+.19)
+    bp.connect(env)
+    let alive=2
+    for(const hz of [540,800]){
+      const osc=ctx.createOscillator()
       osc.type='square'
       osc.frequency.setValueAtTime(hz,at)
-      env.gain.setValueAtTime(0,at)
-      env.gain.linearRampToValueAtTime(level,at+.005)
-      env.gain.exponentialRampToValueAtTime(.0001,at+.14)
-      osc.connect(env);osc.start(at);osc.stop(at+.16)
-      osc.onended=()=>{osc.disconnect();env.disconnect()}
+      osc.connect(bp);osc.start(at);osc.stop(at+.21)
+      osc.onended=()=>{osc.disconnect();if(--alive===0){bp.disconnect();env.disconnect()}}
     }
   }
   function rumble(at){
@@ -100,11 +107,12 @@ export function makeAudio(){
       note(comboBus,t,arp,.28,.055,'triangle',.008)
       if(state.combo>=3)note(comboBus,t+eighth*.5,arp+7,.22,.038,'sine',.008)
     }
-    // Rainbow Road Easter egg festive cowbell + bright synth riff.
+    // Official Tesla Rainbow Road "More Cowbell" driving quarter-note groove.
     if(state.rainbowMix>.05){
-      if(i%2===1)cowbell(rainbowBus,t,.036)
-      const bright=chord[i%chord.length]+(i%4===0?24:12)
-      note(rainbowBus,t,bright,.24,.048,'square',.006)
+      if(i%2===0)cowbell(rainbowBus,t,.075)
+      if(i%8===7)cowbell(rainbowBus,t,.05)
+      const riff=chord[i%chord.length]+12
+      note(rainbowBus,t,riff,.22,.038,'triangle',.008)
     }
     // Light Show punchy ostinato synced to the master clock.
     if(state.lightShow){
