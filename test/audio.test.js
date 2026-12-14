@@ -30,10 +30,13 @@ test('music runs independently of the motor, switches arrangement and keeps the 
     createStereoPanner(){return new Source()}
     createBufferSource(){return new Source()}
   }
-  const {ctx,update}=makeAudio()
+  const {ctx,update,boot}=makeAudio()
   const d=newDrive()
   assert.equal(update(d),0)
   assert.equal(events.length,0)
+  boot()
+  assert.ok(events.length>=6)
+  events.length=0
   d.music=true
   update(d)
   const [first,at]=events[0]

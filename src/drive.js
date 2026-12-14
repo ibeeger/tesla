@@ -12,7 +12,7 @@ export function newDrive(){
     gust:0,pan:0,passes:0,fragments:0,picked:0,secret:false,shortcuts:0,warp:0,notice:'',remaining:0,
     boost:false,battery:100,charging:false,clean:0,badges:[],paint:0,
     combo:0,comboTimer:0,bestCombo:0,surge:0,drafting:0,
-    rainbow:false,rainbowMix:0,lightShow:false,showTime:0,thunder:0}
+    rainbow:false,rainbowMix:0,lightShow:false,showTime:0,thunder:0,intro:0,introTime:0}
 }
 export function drive(d,keys,dt,pilot=null){
   const turn=d.lightShow?0:pilot?pilot.steer:Number(keys.has('right'))-Number(keys.has('left'))

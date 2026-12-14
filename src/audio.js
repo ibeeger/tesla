@@ -154,5 +154,20 @@ export function makeAudio(){
     const phase=Math.max(0,time-origin)/(eighth*2)
     return Math.exp(-5*(phase-Math.floor(phase)))
   }
-  return {ctx,update}
+  function boot(){
+    const at=ctx.currentTime+.02
+    const swell=ctx.createOscillator(),sEnv=bus(master)
+    swell.type='sine'
+    swell.frequency.setValueAtTime(55,at)
+    swell.frequency.exponentialRampToValueAtTime(110,at+.45)
+    sEnv.gain.setValueAtTime(0,at)
+    sEnv.gain.linearRampToValueAtTime(.16,at+.14)
+    sEnv.gain.exponentialRampToValueAtTime(.0001,at+.85)
+    swell.connect(sEnv);swell.start(at);swell.stop(at+.9)
+    swell.onended=()=>{swell.disconnect();sEnv.disconnect()}
+    ;[62,66,69,73,76].forEach((midi,i)=>{
+      note(master,at+i*.055,midi,.78,.062,'triangle',.014)
+    })
+  }
+  return {ctx,update,boot}
 }

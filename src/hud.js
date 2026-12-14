@@ -305,7 +305,9 @@ export function makeHud(d,action){
   }
   function draw(){
     const {edge}=layout
-    const key=[panel.open,scroll.scrollTop,hover?.getAttribute('aria-label'),d.instruments,d.notice,
+    const introHide=d.intro>.15
+    help.hidden=panel.open||introHide
+    const key=[panel.open,introHide,scroll.scrollTop,hover?.getAttribute('aria-label'),d.instruments,d.notice,
       Math.ceil(Math.min(.36,d.remaining)*20),Math.ceil(d.warp*25),d.cruise,d.boost,d.combo,Math.ceil((d.comboTimer||0)*10),
       d.instruments&&Math.round(d.battery),
       d.instruments&&Math.round(d.speed*3.6),d.instruments&&Math.round(d.s),d.instruments&&Math.round(d.steer*10)].join('/')
@@ -313,6 +315,7 @@ export function makeHud(d,action){
     cache=key
     c.setTransform(scale,0,0,scale,0,0)
     c.clearRect(0,0,w,h)
+    if(introHide){map.needsUpdate=true;return}
     if(panel.open)guide()
     else{
       if(d.warp>0){

@@ -7,6 +7,28 @@ import {sections,section} from './journey.js'
 // the road camera widens its field of view with speed.
 export function setView(camera,d,position,yaw,followYaw){
   const mobile=Math.max(0,1-camera.aspect)
+  if(d.intro>0&&!d.cockpit){
+    const e=T.MathUtils.smoothstep(d.intro,0,1)
+    const chaseBack=7.04+3.8*mobile,chaseH=2.16+1.35*mobile
+    const cx=position.x-Math.sin(followYaw)*chaseBack
+    const cz=position.z+Math.cos(followYaw)*chaseBack
+    const orbit=yaw+2.18+Math.sin(d.introTime*.28)*.62
+    const dist=5.15+1.85*mobile
+    const sx=position.x+Math.sin(orbit)*dist
+    const sy=1.14+.22*Math.cos(d.introTime*.45)
+    const sz=position.z+Math.cos(orbit)*dist
+    const arc=Math.sin(e*Math.PI)*.95
+    camera.position.set(cx+(sx-cx)*e,chaseH+(sy-chaseH)*e+arc,cz+(sz-cz)*e)
+    const pitch=-.084,cosP=Math.cos(pitch)
+    const clx=cx+Math.sin(followYaw)*cosP*12
+    const cly=chaseH+Math.sin(pitch)*12
+    const clz=cz-Math.cos(followYaw)*cosP*12
+    camera.lookAt(clx+(position.x-clx)*e,cly+(.82-cly)*e,clz+(position.z-clz)*e)
+    const chaseFov=50+mobile*19+d.speed*.093
+    camera.fov=chaseFov+(44+mobile*14-chaseFov)*e+arc*4
+    camera.updateProjectionMatrix()
+    return
+  }
   if(d.lightShow&&!d.cockpit){
     const orbit=yaw+Math.PI*.78+d.showTime*.42
     const dist=5.4+1.8*mobile

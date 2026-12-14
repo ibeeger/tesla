@@ -10,28 +10,226 @@ Resized, converted to WebP, selectively mapped and relit in WebGL.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#151b24">
+<meta name="theme-color" content="#0d131d">
 <title>Model 3 · 海岸驾驶</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:#151b24;color:white;font:16px system-ui;overflow:hidden}
+body{margin:0;background:#0d131d;color:#f5f8fc;font:16px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
 canvas{display:block;width:100vw;height:100dvh;touch-action:none}
-dialog,button{margin:0;border:0;padding:0;position:fixed;background:transparent}
+dialog,body>button{margin:0;border:0;padding:0;position:fixed;background:transparent}
 dialog{inset:auto;max-width:none;max-height:none;overflow:hidden}
 dialog::backdrop{background:transparent}
 dialog>div{position:absolute;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y}
 dialog>div::before{display:block;content:"";height:var(--content-height)}
 dialog>div::-webkit-scrollbar{display:none}
-button{appearance:none;cursor:pointer;border-radius:50%;touch-action:manipulation}
-dialog button{position:absolute;border-radius:10px}
+body>button{appearance:none;cursor:pointer;border-radius:50%;touch-action:manipulation}
+dialog button{position:absolute;border-radius:10px;margin:0;border:0;padding:0;background:transparent;cursor:pointer}
 button:focus-visible{outline:2px solid #99d6ff;outline-offset:-2px}
-#status{position:fixed;inset:45% 10% auto;text-align:center;pointer-events:none}
+
+/* Cinematic Opening Curtain */
+#intro{
+  position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+  padding:max(22px,env(safe-area-inset-top)) 24px max(26px,env(safe-area-inset-bottom));
+  background:radial-gradient(ellipse 90% 65% at 50% 45%,#1a2638 0%,#0b1019 72%,#06090f 100%);
+  transition:background 1.1s cubic-bezier(.22,1,.36,1),opacity .85s cubic-bezier(.22,1,.36,1),transform .95s cubic-bezier(.22,1,.36,1);
+  overflow:hidden;
+}
+#intro::before{
+  content:"";position:absolute;inset:-20%;pointer-events:none;
+  background:radial-gradient(circle at 35% 42%,rgba(255,154,78,.16),transparent 42%),
+             radial-gradient(circle at 72% 62%,rgba(30,214,255,.14),transparent 46%);
+  opacity:.95;transition:opacity 1s ease;
+}
+#intro.ready{
+  background:linear-gradient(180deg,rgba(7,11,18,.68) 0%,rgba(7,11,18,.08) 38%,rgba(7,11,18,.12) 64%,rgba(7,11,18,.84) 100%);
+}
+#intro.ready::before{opacity:0}
+#intro.leaving{opacity:0;transform:scale(1.045);pointer-events:none}
+#intro[hidden]{display:none}
+
+.intro-top{
+  position:relative;z-index:2;width:100%;max-width:960px;display:flex;justify-content:space-between;align-items:center;
+  font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:rgba(218,230,245,.68);
+  animation:fadeDown .8s ease both;
+}
+.intro-dot{
+  display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:1px;
+  background:#ffae52;box-shadow:0 0 10px #ffae52;animation:pulse 1.4s ease-in-out infinite;
+}
+#intro.ready .intro-dot{background:#34e8c6;box-shadow:0 0 12px #34e8c6}
+
+.intro-hero{
+  position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;
+  transition:transform .9s cubic-bezier(.22,1,.36,1),opacity .6s ease;
+}
+#intro.ready .intro-hero{transform:translateY(-22vh)}
+
+.intro-emblem{
+  width:42px;height:42px;margin-bottom:14px;filter:drop-shadow(0 0 18px rgba(130,215,255,.45));
+  animation:emblemIn .9s cubic-bezier(.22,1,.36,1) both;
+}
+.intro-emblem path{
+  fill:rgba(245,248,252,.94);stroke:rgba(120,224,255,.7);stroke-width:1.4;
+  stroke-dasharray:260;stroke-dashoffset:260;animation:trace 1.3s ease forwards;
+}
+.intro-title{
+  margin:0;font-size:clamp(30px,6vw,54px);font-weight:600;letter-spacing:.34em;padding-left:.34em;
+  background:linear-gradient(180deg,#ffffff 15%,#c6d8ec 70%,#8ba6c4 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 12px 40px rgba(0,0,0,.45);
+  animation:titleIn .95s cubic-bezier(.22,1,.36,1) .12s both;
+}
+.intro-sub{
+  margin:10px 0 0;font-size:clamp(12px,1.8vw,15px);letter-spacing:.42em;padding-left:.42em;
+  color:rgba(216,229,245,.78);animation:fadeUp .9s ease .24s both;
+}
+
+/* Silhouette laser scan during loading */
+.intro-scan{
+  position:relative;width:min(320px,74vw);height:56px;margin-top:24px;
+  transition:opacity .5s ease,height .6s ease,margin .6s ease;
+}
+#intro.ready .intro-scan{opacity:0;height:0;margin-top:0;overflow:hidden}
+.intro-scan svg{width:100%;height:100%;overflow:visible}
+.scan-base{fill:none;stroke:rgba(255,255,255,.16);stroke-width:1.8;stroke-linecap:round}
+.scan-beam{
+  fill:none;stroke:url(#beamGrad);stroke-width:2.6;stroke-linecap:round;
+  stroke-dasharray:88 320;animation:scanMove 1.8s linear infinite;
+  filter:drop-shadow(0 0 8px rgba(45,220,255,.85));
+}
+
+.intro-bottom{
+  position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:680px;
+}
+.intro-loader{
+  display:flex;flex-direction:column;align-items:center;gap:10px;width:min(260px,70vw);
+  transition:opacity .4s ease;
+}
+#intro.ready .intro-loader{display:none}
+.intro-bar{
+  width:100%;height:2px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden;position:relative;
+}
+.intro-bar::after{
+  content:"";position:absolute;inset:0 auto 0 0;width:45%;
+  background:linear-gradient(90deg,transparent,#2ee6ff,#ffbe66,transparent);
+  animation:barSlide 1.25s cubic-bezier(.4,0,.2,1) infinite;
+}
+#status{font-size:13px;letter-spacing:.14em;color:rgba(215,228,244,.82);text-align:center}
+#intro.error .intro-bar,#intro.error .intro-scan{display:none}
+#intro.error #status{color:#ff9b82;font-size:15px;letter-spacing:.04em}
+
+.intro-actions{
+  display:none;flex-direction:column;align-items:center;gap:14px;
+  animation:fadeUp .75s cubic-bezier(.22,1,.36,1) both;
+}
+#intro.ready .intro-actions{display:flex}
+.intro-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
+
+#launchBtn{
+  position:relative;appearance:none;cursor:pointer;border:1px solid rgba(130,224,255,.48);
+  padding:14px 36px;border-radius:999px;color:#fff;font:600 16px/1 system-ui,"PingFang SC",sans-serif;
+  letter-spacing:.18em;padding-left:calc(36px + .18em);
+  background:linear-gradient(135deg,rgba(25,118,225,.82),rgba(18,176,214,.74));
+  box-shadow:0 10px 34px rgba(18,162,226,.34),inset 0 1px 0 rgba(255,255,255,.32);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;
+}
+#launchBtn:hover{
+  transform:translateY(-2px) scale(1.02);border-color:rgba(165,240,255,.85);
+  box-shadow:0 14px 40px rgba(32,202,255,.46),inset 0 1px 0 rgba(255,255,255,.45);
+}
+#launchBtn:active{transform:translateY(0) scale(.99)}
+
+#audioToggle{
+  appearance:none;cursor:pointer;border:1px solid rgba(255,255,255,.24);
+  padding:13px 18px;border-radius:999px;color:rgba(235,244,255,.92);font:500 13px/1 system-ui,"PingFang SC",sans-serif;
+  letter-spacing:.08em;background:rgba(13,20,30,.56);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:border-color .2s ease,background .2s ease,color .2s ease;
+}
+#audioToggle:hover{border-color:rgba(255,255,255,.5);background:rgba(22,33,48,.74)}
+#audioToggle[aria-pressed="false"]{color:rgba(180,196,214,.62);border-color:rgba(255,255,255,.14)}
+
+.intro-hints{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;
+  font-size:12px;letter-spacing:.06em;color:rgba(205,218,235,.68);
+}
+.intro-hints kbd{
+  display:inline-block;padding:2px 6px;margin-right:4px;border-radius:5px;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);
+  color:#eef6ff;font:500 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+
+@keyframes trace{to{stroke-dashoffset:0}}
+@keyframes scanMove{from{stroke-dashoffset:408}to{stroke-dashoffset:0}}
+@keyframes barSlide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@keyframes pulse{0%,100%{opacity:.45;transform:scale(.9)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes emblemIn{from{opacity:0;transform:translateY(14px) scale(.86)}to{opacity:1;transform:none}}
+@keyframes titleIn{from{opacity:0;transform:translateY(14px);letter-spacing:.52em}to{opacity:1;transform:none;letter-spacing:.34em}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fadeDown{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+
+@media (max-height:560px){
+  #intro.ready .intro-hero{transform:translateY(-8vh)}
+  .intro-emblem{width:30px;height:30px;margin-bottom:8px}
+  .intro-hints{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  #intro,#intro::before,.intro-hero,.intro-emblem,.intro-emblem path,.intro-title,.intro-sub,.scan-beam,.intro-bar::after,.intro-dot,.intro-actions{
+    animation:none!important;transition:none!important;
+  }
+  .intro-emblem path{stroke-dashoffset:0}
+}
 </style>
 </head>
 <body>
 <canvas aria-label="特斯拉 Model 3 海岸公路。方向键或 WASD 驾驶，也可按住画面拖动。按问号打开驾驶指南。"></canvas>
-<div id="status" role="status">正在加载海岸公路…</div>
+<div id="intro" role="region" aria-label="Model 3 海岸驾驶开场">
+  <div class="intro-top">
+    <span><i class="intro-dot"></i><span id="sysState">SYSTEM BOOT</span></span>
+    <span>BIG SUR · CALIFORNIA</span>
+  </div>
+  <div class="intro-hero">
+    <svg class="intro-emblem" viewBox="-40 -16 80 74" aria-hidden="true">
+      <path d="M0 50 L-6 9 Q-18 8 -24 16 L-29 8 Q-19 3 -5 3 L0 9 L5 3 Q19 3 29 8 L24 16 Q18 8 6 9 Z M-31 6 L-34 1 Q0 -11 34 1 L31 6 Q0 -5 -31 6 Z"/>
+    </svg>
+    <h1 class="intro-title">MODEL 3</h1>
+    <p class="intro-sub">海岸驾驶 · COAST DRIVE</p>
+    <div class="intro-scan" aria-hidden="true">
+      <svg viewBox="0 0 320 56">
+        <defs>
+          <linearGradient id="beamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#22d8ff" stop-opacity="0"/>
+            <stop offset="55%" stop-color="#38ecff"/>
+            <stop offset="100%" stop-color="#ffbe66"/>
+          </linearGradient>
+        </defs>
+        <path class="scan-base" d="M18 42 Q32 34 72 30 Q120 10 176 11 Q228 12 268 29 Q294 31 304 42"/>
+        <path class="scan-beam" d="M18 42 Q32 34 72 30 Q120 10 176 11 Q228 12 268 29 Q294 31 304 42"/>
+      </svg>
+    </div>
+  </div>
+  <div class="intro-bottom">
+    <div class="intro-loader">
+      <div class="intro-bar"></div>
+      <div id="status" role="status">正在唤醒太平洋海岸公路…</div>
+    </div>
+    <div class="intro-actions">
+      <div class="intro-row">
+        <button id="launchBtn" type="button">启动驾驶</button>
+        <button id="audioToggle" type="button" aria-pressed="true">配乐与音效：开</button>
+      </div>
+      <div class="intro-hints" aria-hidden="true">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>或拖拽驾驶</span>
+        <span><kbd>V</kbd>现实 / 数字世界</span>
+        <span><kbd>C</kbd>驾驶室 / 电影运镜</span>
+        <span><kbd>K</kbd>灯光秀</span>
+        <span><kbd>G</kbd>彩虹公路</span>
+      </div>
+    </div>
+  </div>
+</div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

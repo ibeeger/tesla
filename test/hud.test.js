@@ -110,6 +110,12 @@ test('the help panel exposes the shortcuts and closes on cancel',()=>{
   assert.ok(draw().includes('COMBO  ×3'))
   d.combo=0;d.comboTimer=0
   assert.ok(!draw().includes('COMBO  ×3'))
+  d.intro=1
+  assert.deepEqual(draw(),[])
+  assert.equal(help.hidden,true)
+  d.intro=0
+  assert.ok(draw().includes('?'))
+  assert.equal(help.hidden,false)
 })
 
 test('pointer dragging, keyboard input and interruption do not leave controls held',()=>{

@@ -13,13 +13,21 @@ import {makeHud} from './hud.js'
 import {drivingControls} from './controls.js'
 
 const status=document.getElementById('status')
+const intro=document.getElementById('intro')
+const sysState=document.getElementById('sysState')
+const launchBtn=document.getElementById('launchBtn')
+const audioToggle=document.getElementById('audioToggle')
 const canvas=document.querySelector('canvas')
 const gl=canvas.getContext('webgl2',{antialias:true,alpha:false})
 if(!gl){
+  intro?.classList.add('error')
+  if(sysState)sysState.textContent='WEBGL 2 REQUIRED'
   status.textContent='需要 WebGL 2 才能驾驶。请开启浏览器硬件加速后刷新。'
 }else{
   start().catch(error=>{
     console.error(error)
+    intro?.classList.add('error')
+    if(sysState)sysState.textContent='LOAD ERROR'
     status.textContent='无法载入公路场景，请尝试刷新页面。'
   })
 }
@@ -30,14 +38,51 @@ async function start(){
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,1,.045,1050)
   const d=newDrive()
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+  let introPhase=intro?'ready':'done',wantAudio=true
+  if(introPhase==='ready')d.intro=1
   const car=makeCar(),world=landscape(scene)
   scene.add(car.group)
   const traffic=createTraffic(),encounters=makeEncounters(scene,traffic),rain=rainPass()
   const reflect=reflectionProbe(renderer,scene,car.group)
   const hud=makeHud(d,action)
-  const controls=drivingControls(canvas,action,()=>hud.open)
+  const controls=drivingControls(canvas,action,()=>hud.open||introPhase==='ready')
   const cabin=makeCockpit()
   let sound,camHeading=0,prev=0,cruiseTaps=[],stormArmed=true
+  const autoThrottle=new Set(['go'])
+  function launch(){
+    if(introPhase!=='ready')return
+    introPhase='launching'
+    intro?.classList.add('leaving')
+    if(wantAudio){
+      sound??=makeAudio()
+      d.music=true
+      d.sound=true
+      sound.ctx.resume()
+      sound.boot()
+    }
+    if(reducedMotion.matches){
+      d.intro=0
+      introPhase='done'
+      if(intro)intro.hidden=true
+      notify(d,'欢迎驾驶 Model 3  ·  按 ? 查看指南')
+      return
+    }
+    d.surge=1
+    setTimeout(()=>{if(intro)intro.hidden=true},950)
+  }
+  launchBtn?.addEventListener('click',launch)
+  audioToggle?.addEventListener('click',()=>{
+    wantAudio=!wantAudio
+    audioToggle.setAttribute('aria-pressed',String(wantAudio))
+    audioToggle.textContent=wantAudio?'配乐与音效：开':'配乐与音效：关'
+  })
+  window.addEventListener('keydown',e=>{
+    if(introPhase!=='ready'||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return
+    if(['Enter','Space','KeyW','ArrowUp'].includes(e.code)){
+      e.preventDefault()
+      launch()
+    }
+  })
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2600000/(w*h))))
@@ -58,6 +103,7 @@ async function start(){
     else sound.ctx.suspend()
   }
   function action(id){
+    if(introPhase==='ready')return
     if(id==='help'||hud.open){
       controls.clear()
       hud.toggle()
@@ -153,8 +199,15 @@ async function start(){
     prev=0;controls.clear()
     syncSound()
   })
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='图形连接中断，等待恢复…'})
-  canvas.addEventListener('webglcontextrestored',()=>{status.textContent=''})
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault()
+    if(intro){intro.hidden=false;intro.classList.remove('ready','leaving');intro.classList.add('error')}
+    status.textContent='图形连接中断，等待恢复…'
+  })
+  canvas.addEventListener('webglcontextrestored',()=>{
+    status.textContent=''
+    if(intro&&introPhase==='done'){intro.classList.remove('error');intro.hidden=true}
+  })
   const steering=()=>d.steer*Math.min(1,d.speed*.4)
   function render(ms){
     const dt=prev&&!hud.open?Math.min((ms-prev)*.001,.12):0
@@ -162,7 +215,17 @@ async function start(){
     const previousDistance=d.distance,previousYaw=heading(d.s)+steering()*.128,previousS=d.s
     const substeps=Math.max(1,Math.ceil(dt*100))
     if(!hud.open){
-      for(let i=0;i<substeps;i++)stepJourney(d,controls.keys,traffic,dt/substeps)
+      if(introPhase==='ready')d.introTime+=dt
+      else if(introPhase==='launching'){
+        d.introTime+=dt
+        d.intro=Math.max(0,d.intro-dt/2.05)
+        if(d.intro===0){
+          introPhase='done'
+          notify(d,'欢迎驾驶 Model 3  ·  按 ? 查看指南')
+        }
+      }
+      const activeKeys=introPhase==='launching'&&d.intro<.55&&!controls.keys.size?autoThrottle:controls.keys
+      for(let i=0;i<substeps;i++)stepJourney(d,activeKeys,traffic,dt/substeps)
       uniforms.beat.value=sound&&(d.music||d.sound)?sound.update(d):0
     }
     if(reducedMotion.matches)d.style=d.sourceStyle=Number(d.digital)
@@ -181,7 +244,8 @@ async function start(){
     uniforms.rainbow.value=d.rainbowMix
     const targetLane=d.x>=0?2.05:-2.05
     uniforms.laneCenter.value+=(targetLane-uniforms.laneCenter.value)*(1-Math.exp(-dt*9))
-    uniforms.show.value=d.lightShow?1:0
+    const introWake=introPhase==='launching'?Math.sin(d.intro*Math.PI)*.9:0
+    uniforms.show.value=d.lightShow?1:introWake
     uniforms.stagePos.value=d.s%18000
     if(d.lightShow){
       const beat=uniforms.beat.value||(.5+.5*Math.sin(uniforms.time.value*10))
@@ -189,6 +253,13 @@ async function start(){
       const left=step===0||step===2?1:.15+beat*.85
       const right=step===1||step===2?1:.15+beat*.85
       uniforms.showPulse.value.set(left,right,beat)
+    }else if(introWake>.01){
+      const sweep=1-d.intro
+      uniforms.showPulse.value.set(
+        T.MathUtils.smoothstep(sweep,.05,.35),
+        T.MathUtils.smoothstep(sweep,.2,.5),
+        introWake
+      )
     }else uniforms.showPulse.value.set(0,0,0)
     if(reducedMotion.matches){
       d.warp=0
@@ -216,6 +287,10 @@ async function start(){
     rain(renderer,camera)
     if(d.cockpit)cabin.render(renderer,d)
     hud.render(renderer)
+    if(introPhase==='ready'&&intro&&!intro.classList.contains('ready')){
+      intro.classList.add('ready')
+      if(sysState)sysState.textContent='READY · WEBGL 2'
+    }
     if(status.textContent&&!gl.isContextLost())status.textContent=''
     requestAnimationFrame(render)
   }

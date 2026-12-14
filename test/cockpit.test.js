@@ -107,4 +107,16 @@ test('cinema cam cycles shots and light show orbits cleanly around the car',()=>
   const orbitB=camera.position.clone()
   assert.ok(orbitA.distanceTo(orbitB)>2)
   assert.ok(Math.abs(orbitA.distanceTo(position)-orbitB.distanceTo(position))<1)
+  // Intro showcase camera sweeps smoothly and converges onto the chase camera at intro=0.
+  const introDrive={...newDrive(),intro:1,introTime:0}
+  setView(camera,introDrive,position,0,0)
+  const introStart=camera.position.clone()
+  introDrive.intro=.5;introDrive.introTime=1
+  setView(camera,introDrive,position,0,0)
+  const introMid=camera.position.clone()
+  introDrive.intro=0
+  setView(camera,introDrive,position,0,0)
+  const chasePos=camera.position.clone()
+  assert.ok(introStart.distanceTo(chasePos)>3)
+  assert.ok(introMid.y>chasePos.y)
 })
